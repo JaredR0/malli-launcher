@@ -1,0 +1,23 @@
+# Base de datos local y secretos autogenerados (NUNCA subir a GitHub)
+*.db
+*.db-shm
+*.db-wal
+.secret_key
+portal_medico/data/
+__pycache__/
+*.pyc
+
+# Compilación Android / Gradle
+android_launcher/.gradle/
+android_launcher/build/
+android_launcher/app/build/
+android_launcher/local.properties
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Sistema operativo e IDE
+.DS_Store
+.idea/
+*.iml

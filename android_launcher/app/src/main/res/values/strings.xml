@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MALLI</string>
+    <string name="accessibility_service_label">MALLI Protector de Publicaciones</string>
+    <string name="accessibility_service_description">Te avisa con calma antes de publicar una foto por error en Historias o Estados de WhatsApp, Facebook o Instagram. Nunca guarda tus textos privados.</string>
+    <string name="notification_listener_label">MALLI Filtro de Mensajes</string>
+</resources>

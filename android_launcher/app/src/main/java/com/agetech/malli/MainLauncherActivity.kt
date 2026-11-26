@@ -1,0 +1,1219 @@
+package com.agetech.malli
+
+import android.Manifest
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
+import androidx.activity.ComponentActivity
+import androidx.activity.OnBackPressedCallback
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.agetech.malli.data.CalendarEventItem
+import com.agetech.malli.data.ClinicalRecord
+import com.agetech.malli.data.EncryptedVaultRepository
+import com.agetech.malli.data.FamilyContact
+import com.agetech.malli.data.HabitLearner
+import com.agetech.malli.data.PasswordVaultItem
+import com.agetech.malli.data.PilotTelemetryExporter
+import com.agetech.malli.security.DnsShieldVpnService
+import com.agetech.malli.system.MalliInCallService
+import com.agetech.malli.system.MalliOverlayService
+import com.agetech.malli.system.MedicationAlarmReceiver
+import com.agetech.malli.system.NetworkHealthMonitor
+import com.agetech.malli.system.RingtoneGuardian
+import com.agetech.malli.system.VoiceCommandProcessor
+import com.agetech.malli.ui.AudioSpeakerConnectScreen
+import com.agetech.malli.ui.CalendarSimpleScreen
+import com.agetech.malli.ui.CallsAndInCallScreen
+import com.agetech.malli.ui.DoctorModuleScreen
+import com.agetech.malli.ui.FamilyInitialSetupScreen
+import com.agetech.malli.ui.FamilySettingsScreen
+import com.agetech.malli.ui.GoogleSafeBrowserScreen
+import com.agetech.malli.ui.HomeLauncherScreen
+import com.agetech.malli.ui.LocationHelpScreen
+import com.agetech.malli.ui.MagnifierScreen
+import com.agetech.malli.ui.PasswordVaultScreen
+import com.agetech.malli.ui.PhotosGalleryScreen
+import com.agetech.malli.ui.SeniorWelcomeOnceScreen
+import com.agetech.malli.ui.SimpleCameraScreen
+import com.agetech.malli.ui.SosEmergencyScreen
+import com.agetech.malli.ui.VerifiedAppStoreScreen
+import com.agetech.malli.ui.buildDialerRoleIntent
+import com.agetech.malli.ui.buildVpnPrepareIntent
+import com.agetech.malli.ui.theme.MalliColors
+import com.agetech.malli.ui.theme.MalliSubScreenHeader
+import com.agetech.malli.ui.theme.MalliTheme
+import kotlinx.coroutines.delay
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Date
+import java.util.Locale
+import java.util.UUID
+
+/**
+ * Actividad Principal del Launcher Personal MALLI 1.0 (HOME + Launcher + Puente Seguro).
+ * Orquesta:
+ * - Flujo de 2 estados: Configuración Inicial (Familiar) -> Bienvenida de 1 toque (Adulto Mayor) -> Inicio.
+ * - Barra superior con reloj claro, momento del día, botón interactivo Wi-Fi y acceso secreto 'M' a Ajustes de Familia.
+ * - Escudo local (DnsShieldVpnService), Guardián de timbre, Voz TTS y Reconocimiento "Malli".
+ * - Ventanas puente seguras para WhatsApp, Messenger, SMS y YouTube Música + píldora flotante "Volver a MALLI".
+ */
+class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
+
+    private lateinit var repo: EncryptedVaultRepository
+    private lateinit var habits: HabitLearner
+    private lateinit var telemetry: PilotTelemetryExporter
+    private var tts: TextToSpeech? = null
+    private var ttsReady = false
+
+    private val currentRouteState = mutableStateOf("home")
+    private val activeMedReminder = mutableStateOf<MedReminderPayload?>(null)
+    private val voiceDialogOpen = mutableStateOf(false)
+    private val voiceFeedbackText = mutableStateOf("Toca el botón azul para hablar o elige una opción rápida.")
+    private val googleQueryState = mutableStateOf("")
+    private val timerSecondsState = mutableIntStateOf(0)
+
+    private val networkUiState = mutableStateOf(
+        NetworkHealthMonitor.NetworkUiState(
+            NetworkHealthMonitor.Status.WIFI_GOOD,
+            "Wi-Fi activo",
+            null
+        )
+    )
+    private val brightnessState = mutableIntStateOf(80)
+    private val volumeState = mutableIntStateOf(75)
+    private val speakerState = mutableStateOf(false)
+    private val flashlightState = mutableStateOf(false)
+
+    private val contactsState = mutableStateOf<List<FamilyContact>>(emptyList())
+    private val recordsState = mutableStateOf<List<ClinicalRecord>>(emptyList())
+    private val eventsState = mutableStateOf<List<CalendarEventItem>>(emptyList())
+    private val missedCallerState = mutableStateOf<String?>(null)
+    private val themeModeState = mutableStateOf("default")
+    private val fontXlState = mutableStateOf(false)
+    private val familySetupDoneState = mutableStateOf(false)
+    private val seniorOnboardingDoneState = mutableStateOf(false)
+    private val refreshTick = mutableIntStateOf(0)
+
+    private data class MedReminderPayload(val name: String, val dose: String, val instructions: String)
+
+    private val runtimePermsLauncher = registerForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions()
+    ) {
+        refreshSystemSnapshot()
+    }
+
+    private val vpnPrepareLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            startDnsShieldService()
+        }
+    }
+
+    private val dialerRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        // El usuario eligió o canceló el rol de Teléfono
+    }
+
+    private val speechRecognizerLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == RESULT_OK) {
+            val matches = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val spoken = matches?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) {
+                handleVoicePhrase(spoken)
+            }
+        }
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+
+        repo = EncryptedVaultRepository(this)
+        habits = HabitLearner(repo)
+        telemetry = PilotTelemetryExporter(repo)
+        tts = TextToSpeech(this, this)
+
+        loadStateFromVault()
+        handleIncomingIntent(intent)
+
+        onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
+            override fun handleOnBackPressed() {
+                if (currentRouteState.value != "home") {
+                    currentRouteState.value = "home"
+                }
+            }
+        })
+
+        setContent {
+            MalliRootApp()
+        }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleIncomingIntent(intent)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        hideFloatingOverlayPill()
+        if (RingtoneGuardian.ensureAudibleRingtone(this)) {
+            telemetry.increment("accidental_mutes_prevented")
+        }
+        RingtoneGuardian.extendScreenTimeoutForSeniors(this)
+        loadStateFromVault()
+        refreshSystemSnapshot()
+    }
+
+    override fun onDestroy() {
+        tts?.stop()
+        tts?.shutdown()
+        super.onDestroy()
+    }
+
+    override fun onInit(status: Int) {
+        if (status == TextToSpeech.SUCCESS) {
+            val res = tts?.setLanguage(Locale("es", "MX"))
+            if (res == TextToSpeech.LANG_MISSING_DATA || res == TextToSpeech.LANG_NOT_SUPPORTED) {
+                tts?.setLanguage(Locale("es"))
+            }
+            tts?.setSpeechRate(repo.voiceRate)
+            ttsReady = true
+        }
+    }
+
+    private fun speak(text: String) {
+        if (!ttsReady) return
+        tts?.setSpeechRate(repo.voiceRate)
+        tts?.speak(text, TextToSpeech.QUEUE_FLUSH, null, "malli_tts")
+    }
+
+    private fun handleIncomingIntent(intent: Intent?) {
+        if (intent == null) return
+        if (intent.getBooleanExtra("open_live_call", false)) {
+            currentRouteState.value = "calls"
+        }
+        if (intent.getBooleanExtra("open_med_reminder", false)) {
+            val medName = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_MED_NAME) ?: "Tu medicina"
+            val medDose = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_MED_DOSE) ?: ""
+            val medInstr = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_MED_INSTR) ?: ""
+            activeMedReminder.value = MedReminderPayload(medName, medDose, medInstr)
+            speak("Es hora de tu medicina: $medName. $medDose. $medInstr")
+        }
+    }
+
+    private fun loadStateFromVault() {
+        contactsState.value = repo.getContacts()
+        recordsState.value = repo.getClinicalRecords()
+        eventsState.value = repo.getCalendarEvents()
+        missedCallerState.value = repo.lastMissedCaller
+        themeModeState.value = repo.themeMode
+        fontXlState.value = repo.fontScaleXl
+        familySetupDoneState.value = repo.familySetupCompleted
+        seniorOnboardingDoneState.value = repo.seniorOnboardingDone
+        refreshTick.intValue += 1
+    }
+
+    private fun refreshSystemSnapshot() {
+        networkUiState.value = NetworkHealthMonitor.evaluate(this)
+        brightnessState.intValue = RingtoneGuardian.getBrightnessPercent(this)
+        volumeState.intValue = RingtoneGuardian.getVolumePercent(this)
+    }
+
+    private fun requestAllBasicPermissions() {
+        val perms = mutableListOf(
+            Manifest.permission.CALL_PHONE,
+            Manifest.permission.READ_PHONE_STATE,
+            Manifest.permission.ANSWER_PHONE_CALLS,
+            Manifest.permission.READ_CONTACTS,
+            Manifest.permission.CAMERA,
+            Manifest.permission.RECORD_AUDIO,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+            Manifest.permission.ACCESS_COARSE_LOCATION,
+            Manifest.permission.RECEIVE_SMS
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            perms.add(Manifest.permission.POST_NOTIFICATIONS)
+            perms.add(Manifest.permission.READ_MEDIA_IMAGES)
+        } else {
+            perms.add(Manifest.permission.READ_EXTERNAL_STORAGE)
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            perms.add(Manifest.permission.BLUETOOTH_CONNECT)
+            perms.add(Manifest.permission.BLUETOOTH_SCAN)
+        }
+        runtimePermsLauncher.launch(perms.toTypedArray())
+    }
+
+    private fun requestVpnShield() {
+        val prepareIntent = buildVpnPrepareIntent(this)
+        if (prepareIntent != null) {
+            vpnPrepareLauncher.launch(prepareIntent)
+        } else {
+            startDnsShieldService()
+        }
+    }
+
+    private fun startDnsShieldService() {
+        try {
+            val svc = Intent(this, DnsShieldVpnService::class.java)
+            ContextCompat.startForegroundService(this, svc)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun requestDialerRole() {
+        val roleIntent = buildDialerRoleIntent(this)
+        if (roleIntent != null) {
+            dialerRoleLauncher.launch(roleIntent)
+        }
+    }
+
+    private fun showFloatingOverlayPill() {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val svc = Intent(this, MalliOverlayService::class.java).apply {
+                action = MalliOverlayService.ACTION_SHOW_HOME_PILL
+            }
+            ContextCompat.startForegroundService(this, svc)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun hideFloatingOverlayPill() {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val svc = Intent(this, MalliOverlayService::class.java).apply {
+                action = MalliOverlayService.ACTION_HIDE_HOME_PILL
+            }
+            startService(svc)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun launchExternalAppWithPill(packageName: String, friendlyName: String) {
+        val launch = packageManager.getLaunchIntentForPackage(packageName)
+        if (launch != null) {
+            showFloatingOverlayPill()
+            speak("Abriendo $friendlyName. Cuando quieras volver, toca el botón azul arriba que dice Volver a MALLI.")
+            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(launch)
+        } else {
+            speak("$friendlyName no está instalado en este teléfono.")
+        }
+    }
+
+    private fun placePhoneCall(phone: String, name: String, withSpeaker: Boolean) {
+        val clean = phone.replace(Regex("[^0-9+*#]"), "")
+        if (clean.isBlank()) return
+        habits.recordCallTo(name)
+        repo.lastMissedCaller = null
+        missedCallerState.value = null
+        if (withSpeaker) {
+            speakerState.value = true
+            RingtoneGuardian.setSpeakerphone(this, true)
+        }
+        speak("Llamando a $name.")
+        val hasCallPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val intent = Intent(
+            if (hasCallPerm) Intent.ACTION_CALL else Intent.ACTION_DIAL,
+            Uri.parse("tel:$clean")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun openWhatsAppForContact(contact: FamilyContact) {
+        val clean = contact.phone.replace(Regex("[^0-9+]"), "")
+        showFloatingOverlayPill()
+        speak("Abriendo WhatsApp con ${contact.name}.")
+        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+            launchExternalAppWithPill("com.whatsapp", "WhatsApp")
+        }
+    }
+
+    private fun openYouTubeSearch(query: String) {
+        val q = query.trim().ifBlank { "Boleros clásicos" }
+        habits.recordMusicPreference(q)
+        showFloatingOverlayPill()
+        speak("Buscando $q en YouTube.")
+        val intent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            startActivity(intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun launchVoiceRecognizer() {
+        val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX")
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Habla despacio, te escucho...")
+        }
+        try {
+            speechRecognizerLauncher.launch(intent)
+        } catch (_: Exception) {
+            voiceFeedbackText.value = "El micrófono por voz no está disponible aquí. Puedes escribir o tocar un botón rápido abajo."
+        }
+    }
+
+    private fun handleVoicePhrase(rawPhrase: String) {
+        val action = VoiceCommandProcessor.parse(rawPhrase)
+        telemetry.increment("voice_commands_ok")
+        when (action) {
+            is VoiceCommandProcessor.CommandAction.WakeOnly -> {
+                voiceFeedbackText.value = "Aquí estoy, te escucho. ¿En qué te ayudo?"
+                speak("Aquí estoy, te escucho. ¿En qué te ayudo?")
+            }
+            is VoiceCommandProcessor.CommandAction.SpeakerAndMaxVolume -> {
+                speakerState.value = true
+                RingtoneGuardian.setSpeakerphone(this, true)
+                volumeState.intValue = RingtoneGuardian.maximizeVolume(this)
+                voiceFeedbackText.value = "Listo: encendí el altavoz y subí el volumen al máximo."
+                speak(voiceFeedbackText.value)
+                voiceDialogOpen.value = false
+            }
+            is VoiceCommandProcessor.CommandAction.SpeakerToggle -> {
+                speakerState.value = action.enable
+                RingtoneGuardian.setSpeakerphone(this, action.enable)
+                voiceFeedbackText.value = if (action.enable) "Altavoz encendido." else "Altavoz apagado."
+                speak(voiceFeedbackText.value)
+                voiceDialogOpen.value = false
+            }
+            is VoiceCommandProcessor.CommandAction.HangUpCall -> {
+                MalliInCallService.rejectOrHangUp()
+                voiceFeedbackText.value = "Llamada terminada."
+                speak(voiceFeedbackText.value)
+                voiceDialogOpen.value = false
+            }
+            is VoiceCommandProcessor.CommandAction.BrightnessChange -> {
+                brightnessState.intValue = RingtoneGuardian.adjustBrightness(this, action.increase)
+                voiceFeedbackText.value = if (action.increase) "Subí el brillo de la pantalla." else "Bajé el brillo para descansar tu vista."
+                speak(voiceFeedbackText.value)
+                voiceDialogOpen.value = false
+            }
+            is VoiceCommandProcessor.CommandAction.VolumeChange -> {
+                volumeState.intValue = RingtoneGuardian.adjustVolume(this, action.increase)
+                voiceFeedbackText.value = if (action.increase) "Subí el volumen." else "Bajé el volumen."
+                speak(voiceFeedbackText.value)
+                voiceDialogOpen.value = false
+            }
+            is VoiceCommandProcessor.CommandAction.FlashlightToggle -> {
+                flashlightState.value = RingtoneGuardian.setFlashlight(this, action.enable)
+                voiceFeedbackText.value = if (action.enable) "Linterna encendida." else "Linterna apagada."
+                speak(voiceFeedbackText.value)
+                voiceDialogOpen.value = false
+            }
+            is VoiceCommandProcessor.CommandAction.OpenCamera -> {
+                currentRouteState.value = "camera"
+                voiceDialogOpen.value = false
+                speak("Abriendo tu cámara para tomar fotos.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenPhotos -> {
+                currentRouteState.value = "photos"
+                voiceDialogOpen.value = false
+                speak("Abriendo tus fotos.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenSpeakerConnect -> {
+                currentRouteState.value = "speaker"
+                voiceDialogOpen.value = false
+                speak("Abriendo conexión de bocina o audífonos.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenWifiConnect -> {
+                voiceDialogOpen.value = false
+                speak("Abriendo la lista de redes de internet para que elijas el Wi-Fi.")
+                NetworkHealthMonitor.openSafeInternetPanel(this)
+            }
+            is VoiceCommandProcessor.CommandAction.SearchYouTube -> {
+                voiceDialogOpen.value = false
+                openYouTubeSearch(action.query)
+            }
+            is VoiceCommandProcessor.CommandAction.SearchGoogle -> {
+                googleQueryState.value = action.query
+                currentRouteState.value = "google"
+                voiceDialogOpen.value = false
+                speak("Buscando en Google de forma segura.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenPasswords -> {
+                currentRouteState.value = "passwords"
+                voiceDialogOpen.value = false
+                speak("Abriendo tus contraseñas guardadas.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenCalendar -> {
+                currentRouteState.value = "calendar"
+                voiceDialogOpen.value = false
+                speak("Abriendo tu calendario.")
+            }
+            is VoiceCommandProcessor.CommandAction.AddCalendarEvent -> {
+                val ev = CalendarEventItem(UUID.randomUUID().toString(), action.dayGroup, "10:00", action.title, false)
+                repo.addCalendarEvent(ev)
+                eventsState.value = repo.getCalendarEvents()
+                currentRouteState.value = "calendar"
+                voiceDialogOpen.value = false
+                speak("Listo, anoté ${action.title} para ${action.dayGroup}.")
+            }
+            is VoiceCommandProcessor.CommandAction.StartKitchenTimer -> {
+                timerSecondsState.intValue = action.minutes * 60
+                currentRouteState.value = "calendar"
+                voiceDialogOpen.value = false
+                speak("Aviso encendido. Te avisaré en ${action.minutes} minutos.")
+            }
+            is VoiceCommandProcessor.CommandAction.CalculatorResult -> {
+                voiceFeedbackText.value = "El resultado es ${action.result}."
+                speak("El resultado es ${action.result}.")
+            }
+            is VoiceCommandProcessor.CommandAction.ReadOwnNumber -> {
+                val num = repo.myOwnPhoneNumber
+                voiceFeedbackText.value = "Tu número propio es: $num"
+                speak("Tu número de teléfono es $num")
+            }
+            is VoiceCommandProcessor.CommandAction.ReadNextMedication -> {
+                val med = recordsState.value.firstOrNull()?.medications?.firstOrNull()
+                val msg = if (med != null) {
+                    "Tu medicina es ${med.name}, ${med.dose}, en horario ${med.schedule24h.joinToString(" y ")}. ${med.instructions}"
+                } else {
+                    "No hay medicinas cargadas todavía en Mi Doctor."
+                }
+                voiceFeedbackText.value = msg
+                speak(msg)
+            }
+            is VoiceCommandProcessor.CommandAction.CallContact -> {
+                val match = contactsState.value.firstOrNull {
+                    action.queryName.isNotBlank() && it.name.lowercase().contains(action.queryName.lowercase())
+                } ?: contactsState.value.firstOrNull()
+                voiceDialogOpen.value = false
+                if (match != null) {
+                    if (action.isVideo) {
+                        openWhatsAppForContact(match)
+                    } else {
+                        placePhoneCall(match.phone, match.name, action.speakerOn)
+                    }
+                } else {
+                    currentRouteState.value = "calls"
+                    speak("Elige a quién deseas llamar.")
+                }
+            }
+            is VoiceCommandProcessor.CommandAction.OpenMagnifier -> {
+                currentRouteState.value = "magnifier"
+                voiceDialogOpen.value = false
+                speak("Abriendo tu lupa con luz.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenLocation -> {
+                currentRouteState.value = "location"
+                voiceDialogOpen.value = false
+                speak("Abriendo tu ubicación y botón para regresar a casa.")
+            }
+            is VoiceCommandProcessor.CommandAction.FontExtraLarge -> {
+                repo.fontScaleXl = true
+                fontXlState.value = true
+                voiceDialogOpen.value = false
+                speak("Listo, puse las letras más grandes para que leas con calma.")
+            }
+            is VoiceCommandProcessor.CommandAction.Unknown -> {
+                voiceFeedbackText.value = "Escuché \"${action.original}\". Prueba decir: Sube el brillo, Toma una foto, Pon boleros o Llama a María."
+                speak("No entendí esa indicación. Puedes probar diciendo: sube el brillo, toma una foto, o llama a tu familia.")
+            }
+        }
+    }
+
+    @OptIn(ExperimentalFoundationApi::class)
+    @Composable
+    private fun MalliRootApp() {
+        val themeMode by themeModeState
+        val fontXl by fontXlState
+        val fontBump = if (fontXl) 1.18f else 1.0f
+        val route by currentRouteState
+        val liveCall by MalliInCallService.liveCall.collectAsState()
+        val setupDone by familySetupDoneState
+        val seniorDone by seniorOnboardingDoneState
+
+        // Reloj vivo cada 15 segundos
+        var clockText by remember { mutableStateOf(formatClockNow()) }
+        var dayPeriod by remember { mutableStateOf(formatDayPeriod()) }
+        var dateLabel by remember { mutableStateOf(formatShortDate()) }
+
+        LaunchedEffect(Unit) {
+            while (true) {
+                clockText = formatClockNow()
+                dayPeriod = formatDayPeriod()
+                dateLabel = formatShortDate()
+                networkUiState.value = NetworkHealthMonitor.evaluate(this@MainLauncherActivity)
+                delay(15_000L)
+            }
+        }
+
+        // Si entra una llamada real, mostrar pantalla de llamada inmediatamente
+        LaunchedEffect(liveCall) {
+            if (liveCall != null) {
+                currentRouteState.value = "calls"
+            }
+        }
+
+        MalliTheme(themeMode = themeMode) {
+            Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+                if (!setupDone) {
+                    FamilyInitialSetupScreen(
+                        onRequestRuntimePermissions = { requestAllBasicPermissions() },
+                        onRequestVpnPermission = { requestVpnShield() },
+                        onRequestDialerRole = { requestDialerRole() },
+                        onFinishSetupForSenior = {
+                            repo.familySetupCompleted = true
+                            familySetupDoneState.value = true
+                        }
+                    )
+                    return@Surface
+                }
+
+                if (!seniorDone) {
+                    SeniorWelcomeOnceScreen(
+                        onActivateOnce = {
+                            repo.seniorOnboardingDone = true
+                            seniorOnboardingDoneState.value = true
+                            requestVpnShield()
+                            recordsState.value.firstOrNull()?.let {
+                                MedicationAlarmReceiver.scheduleNextRecordAlarms(this@MainLauncherActivity, it)
+                            }
+                            speak("Hola, soy MALLI. Ya estoy listo para cuidarte y ayudarte con tu teléfono.")
+                        }
+                    )
+                    return@Surface
+                }
+
+                val netState by networkUiState
+                val latestRecord = recordsState.value.firstOrNull()
+                val primaryContact = contactsState.value.firstOrNull()
+                val blockedCount = DnsShieldVpnService.blockedRequestsCount.get() +
+                    telemetry.getMetric("scam_messages_blocked") +
+                    telemetry.getMetric("scam_websites_blocked")
+                val habitSug = remember(refreshTick.intValue, contactsState.value, eventsState.value) {
+                    habits.getTopSuggestion(contactsState.value, eventsState.value)
+                }
+
+                Scaffold(
+                    topBar = {
+                        if (route != "sos") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .background(MalliColors.Navy)
+                                    .statusBarsPadding()
+                                    .padding(horizontal = 14.dp, vertical = 10.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp)
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    // Insignia M (mantener presionado 2 segundos -> Ajustes de Familia)
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        modifier = Modifier.combinedClickable(
+                                            onClick = { currentRouteState.value = "home" },
+                                            onLongClick = { currentRouteState.value = "family_settings" }
+                                        )
+                                    ) {
+                                        Surface(
+                                            color = Color.White.copy(alpha = 0.16f),
+                                            shape = RoundedCornerShape(10.dp),
+                                            modifier = Modifier.size(40.dp)
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                Text("M", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                            }
+                                        }
+                                        Column {
+                                            Text(
+                                                "$clockText · $dayPeriod",
+                                                color = Color.White,
+                                                fontSize = (16f * fontBump).sp,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                dateLabel,
+                                                color = Color.White.copy(alpha = 0.85f),
+                                                fontSize = 12.sp
+                                            )
+                                        }
+                                    }
+
+                                    // Botón interactivo Wi-Fi / Internet (para conectar en otra casa en 1 toque)
+                                    FilledTonalButton(
+                                        onClick = {
+                                            speak("Abriendo tu lista de redes de internet para conectar el Wi-Fi.")
+                                            NetworkHealthMonitor.openSafeInternetPanel(this@MainLauncherActivity)
+                                        },
+                                        colors = ButtonDefaults.filledTonalButtonColors(
+                                            containerColor = if (netState.status == NetworkHealthMonitor.Status.WIFI_GOOD ||
+                                                netState.status == NetworkHealthMonitor.Status.MOBILE_DATA
+                                            ) Color(0xFF234A78) else MalliColors.WarnBg
+                                        ),
+                                        shape = RoundedCornerShape(12.dp),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                    ) {
+                                        Text(
+                                            "📶 ${netState.pillLabel}",
+                                            color = if (netState.status == NetworkHealthMonitor.Status.WIFI_GOOD ||
+                                                netState.status == NetworkHealthMonitor.Status.MOBILE_DATA
+                                            ) Color.White else MalliColors.WarnInk,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                    }
+                                }
+
+                                if (netState.advisorBanner != null) {
+                                    Surface(
+                                        onClick = { NetworkHealthMonitor.openSafeInternetPanel(this@MainLauncherActivity) },
+                                        color = MalliColors.WarnBg,
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text(
+                                            "⚠️ ${netState.advisorBanner}",
+                                            color = MalliColors.WarnInk,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp)
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    },
+                    bottomBar = {
+                        if (route != "sos") {
+                            Surface(
+                                color = MaterialTheme.colorScheme.surface,
+                                shadowElevation = 8.dp,
+                                border = BorderStroke(1.dp, MalliColors.Border)
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .navigationBarsPadding()
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    Button(
+                                        onClick = {
+                                            voiceDialogOpen.value = true
+                                            speak("Te escucho. ¿Qué necesitas?")
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(1.35f).height(58.dp)
+                                    ) {
+                                        Text("🎙️ Di \"Malli\"", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            telemetry.increment("sos_triggered")
+                                            currentRouteState.value = "sos"
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
+                                        shape = RoundedCornerShape(14.dp),
+                                        modifier = Modifier.weight(0.95f).height(58.dp)
+                                    ) {
+                                        Text("🆘 AYUDA", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                ) { innerPadding ->
+                    Box(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+                        when (route) {
+                            "home" -> HomeLauncherScreen(
+                                fontBump = fontBump,
+                                blockedCount = blockedCount,
+                                brightnessPercent = brightnessState.intValue,
+                                volumePercent = volumeState.intValue,
+                                speakerOn = speakerState.value,
+                                latestRecord = latestRecord,
+                                missedCaller = missedCallerState.value,
+                                habitSuggestion = habitSug,
+                                onAcceptHabit = { sug ->
+                                    when (sug.actionType) {
+                                        "call" -> {
+                                            val c = contactsState.value.firstOrNull { it.name == sug.targetName }
+                                            if (c != null) placePhoneCall(c.phone, c.name, false) else currentRouteState.value = "calls"
+                                        }
+                                        "calendar" -> currentRouteState.value = "calendar"
+                                        "music" -> openYouTubeSearch(sug.targetName)
+                                    }
+                                },
+                                onDismissHabit = { id ->
+                                    habits.dismissSuggestion(id)
+                                    refreshTick.intValue += 1
+                                },
+                                onReturnMissedCall = { number -> placePhoneCall(number, number, true) },
+                                onNavigate = { next -> currentRouteState.value = next }
+                            )
+
+                            "calls" -> CallsAndInCallScreen(
+                                fontBump = fontBump,
+                                myOwnNumber = repo.myOwnPhoneNumber,
+                                contacts = contactsState.value,
+                                liveCall = liveCall,
+                                onPlacePhoneCall = { p, n, spk -> placePhoneCall(p, n, spk) },
+                                onPlaceWhatsAppVideo = { c -> openWhatsAppForContact(c) },
+                                onSaveNewContact = { n, p ->
+                                    val updated = contactsState.value + FamilyContact(UUID.randomUUID().toString(), n, "Guardado", p)
+                                    repo.saveContacts(updated)
+                                    contactsState.value = updated
+                                    speak("Número guardado en tus contactos.")
+                                },
+                                onVolumeUp = { volumeState.intValue = RingtoneGuardian.adjustVolume(this@MainLauncherActivity, true) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Toca el botón verde Llamar junto a un familiar, o toca Marcar un número nuevo para usar el teclado.") }
+                            )
+
+                            "camera" -> SimpleCameraScreen(
+                                fontBump = fontBump,
+                                onPhotoSaved = { speak("Listo, tu foto quedó guardada en Ver Fotos.") },
+                                onOpenPhotos = { currentRouteState.value = "photos" },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Apunta con tu teléfono y toca el botón verde grande que dice Tomar Foto Ahora.") }
+                            )
+
+                            "photos" -> PhotosGalleryScreen(
+                                fontBump = fontBump,
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Desliza hacia abajo para ver tus fotos, pellizca para agrandarlas y toca Compartir para enviarlas a tu familia.") }
+                            )
+
+                            "speaker" -> AudioSpeakerConnectScreen(
+                                fontBump = fontBump,
+                                onSpeak = { speak(it) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Enciende tu bocina o tus audífonos y toca su nombre en la pantalla para conectarlos.") }
+                            )
+
+                            "google" -> GoogleSafeBrowserScreen(
+                                fontBump = fontBump,
+                                initialQuery = googleQueryState.value,
+                                onBlockedSite = { reason ->
+                                    telemetry.increment("scam_websites_blocked")
+                                    speak(reason)
+                                },
+                                onQuickSavePassword = { svc, usr, pwd ->
+                                    repo.addPassword(PasswordVaultItem(UUID.randomUUID().toString(), svc, usr, pwd))
+                                    speak("Contraseña de $svc guardada con seguridad en tu bóveda.")
+                                },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Escribe lo que quieres buscar y toca el botón Buscar. MALLI revisa que cada página sea segura.") }
+                            )
+
+                            "passwords" -> PasswordVaultScreen(
+                                fontBump = fontBump,
+                                repo = repo,
+                                onSpeak = { speak(it) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Escribe tu número secreto de 4 cifras para consultar tus contraseñas guardadas.") }
+                            )
+
+                            "appstore" -> VerifiedAppStoreScreen(
+                                fontBump = fontBump,
+                                onLaunchExternalPackage = { pkg, lbl -> launchExternalAppWithPill(pkg, lbl) },
+                                onSpeak = { speak(it) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Aquí encuentras aplicaciones seguras y verificadas, además de otras aplicaciones que ya tienes en este teléfono.") }
+                            )
+
+                            "calendar" -> CalendarSimpleScreen(
+                                fontBump = fontBump,
+                                events = eventsState.value,
+                                initialTimerSeconds = timerSecondsState.intValue,
+                                onAddEvent = { ev ->
+                                    repo.addCalendarEvent(ev)
+                                    eventsState.value = repo.getCalendarEvents()
+                                },
+                                onSpeak = { speak(it) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Aquí ves tus citas de hoy y mañana, y también puedes poner un aviso rápido de 5, 15 o 30 minutos para la cocina.") }
+                            )
+
+                            "magnifier" -> MagnifierScreen(
+                                fontBump = fontBump,
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Mueve la barra para hacer más grandes las letras y toca el botón de luz si está oscuro.") }
+                            )
+
+                            "location" -> LocationHelpScreen(
+                                fontBump = fontBump,
+                                homeAddress = repo.homeAddressLabel,
+                                primaryContact = primaryContact,
+                                onSpeak = { speak(it) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Toca el botón verde para ver el camino de regreso a tu casa, o el azul para enviar dónde estás a tu familia.") }
+                            )
+
+                            "doctor" -> DoctorModuleScreen(
+                                fontBump = fontBump,
+                                records = recordsState.value,
+                                portalBaseUrl = repo.portalBaseUrl,
+                                onSaveDoctorRecord = { rec ->
+                                    val saved = repo.addDoctorClinicalRecord(rec)
+                                    MedicationAlarmReceiver.scheduleNextRecordAlarms(this@MainLauncherActivity, saved)
+                                    recordsState.value = repo.getClinicalRecords()
+                                },
+                                onSpeak = { speak(it) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Aquí puedes ver tus recetas y medicinas, o entregárselo a tu médico para que anote tu nueva receta.") }
+                            )
+
+                            "sos" -> SosEmergencyScreen(
+                                fontBump = fontBump,
+                                simulationMode = repo.sosSimulationMode,
+                                latestRecord = latestRecord,
+                                primaryContact = primaryContact,
+                                onSpeak = { speak(it) },
+                                onCallEmergencyNow = { phone, name -> placePhoneCall(phone, name, true) },
+                                onCancelSos = {
+                                    telemetry.increment("sos_cancelled")
+                                    currentRouteState.value = "home"
+                                    speak("Aviso cancelado. Qué bueno que estás bien.")
+                                }
+                            )
+
+                            "family_settings" -> FamilySettingsScreen(
+                                fontBump = fontBump,
+                                repo = repo,
+                                contacts = contactsState.value,
+                                onSettingsChanged = { loadStateFromVault() },
+                                onContactsChanged = { contactsState.value = it },
+                                onReopenInitialSetup = {
+                                    repo.familySetupCompleted = false
+                                    familySetupDoneState.value = false
+                                    currentRouteState.value = "home"
+                                },
+                                onSpeak = { speak(it) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Esta pantalla es para familiares. Aquí se configura el tamaño de letra, los contactos y las actualizaciones.") }
+                            )
+
+                            "whatsapp_bridge" -> MessagingBridgeScreen(
+                                title = "💬 WhatsApp con tu Familia",
+                                subtitle = "Elige a un familiar para ir directo a su chat, o abre WhatsApp completo. Arriba verás el botón azul para volver a MALLI.",
+                                fontBump = fontBump,
+                                contacts = contactsState.value,
+                                primaryActionLabel = "Abrir WhatsApp completo",
+                                onContactAction = { c -> openWhatsAppForContact(c) },
+                                onOpenFullApp = { launchExternalAppWithPill("com.whatsapp", "WhatsApp") },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Toca el nombre de un familiar para escribirle o hacer videollamada en WhatsApp.") }
+                            )
+
+                            "sms_bridge" -> MessagingBridgeScreen(
+                                title = "✉️ Mensajes de Texto (SMS)",
+                                subtitle = "Los mensajes sospechosos son revisados por MALLI automáticamente para protegerte de engaños.",
+                                fontBump = fontBump,
+                                contacts = contactsState.value,
+                                primaryActionLabel = "Abrir mis Mensajes SMS",
+                                onContactAction = { c ->
+                                    showFloatingOverlayPill()
+                                    val clean = c.phone.replace(Regex("[^0-9+]"), "")
+                                    val smsIntent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$clean")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    try { startActivity(smsIntent) } catch (_: Exception) {}
+                                },
+                                onOpenFullApp = {
+                                    showFloatingOverlayPill()
+                                    val smsHome = Intent(Intent.ACTION_MAIN).apply {
+                                        addCategory(Intent.CATEGORY_APP_MESSAGING)
+                                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                    }
+                                    try { startActivity(smsHome) } catch (_: Exception) {}
+                                },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Toca un familiar para enviarle un mensaje de texto normal.") }
+                            )
+
+                            "messenger_bridge" -> MessagingBridgeScreen(
+                                title = "💬 Messenger",
+                                subtitle = "Abre Messenger con protección contra mensajes engañosos y botón flotante para regresar a MALLI.",
+                                fontBump = fontBump,
+                                contacts = emptyList(),
+                                primaryActionLabel = "Abrir Messenger ahora",
+                                onContactAction = {},
+                                onOpenFullApp = { launchExternalAppWithPill("com.facebook.orca", "Messenger") },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Toca el botón verde para abrir Messenger. Arriba tendrás el botón azul para volver a MALLI.") }
+                            )
+
+                            "music" -> YouTubeMusicBridgeScreen(
+                                fontBump = fontBump,
+                                onSearchYouTube = { q -> openYouTubeSearch(q) },
+                                onBack = { currentRouteState.value = "home" },
+                                onHelp = { speak("Elige un género musical o escribe el nombre de un artista para escucharlo en YouTube.") }
+                            )
+                        }
+                    }
+                }
+
+                // Modal de Asistente por Voz "Malli"
+                if (voiceDialogOpen.value) {
+                    var typedCmd by remember { mutableStateOf("") }
+                    AlertDialog(
+                        onDismissRequest = { voiceDialogOpen.value = false },
+                        title = { Text("🎙️ Asistente MALLI", fontWeight = FontWeight.Bold) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                Text(voiceFeedbackText.value, fontSize = (15f * fontBump).sp)
+                                Button(
+                                    onClick = { launchVoiceRecognizer() },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                                ) {
+                                    Text("🎤 Tocar y hablar ahora", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                                }
+                                OutlinedTextField(
+                                    value = typedCmd,
+                                    onValueChange = { typedCmd = it },
+                                    label = { Text("O escribe tu pedido aquí") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth()
+                                )
+                                if (typedCmd.isNotBlank()) {
+                                    Button(
+                                        onClick = {
+                                            val cmd = typedCmd
+                                            typedCmd = ""
+                                            handleVoicePhrase(cmd)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                                        modifier = Modifier.fillMaxWidth()
+                                    ) {
+                                        Text("Ejecutar pedido", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                                Text("Pedidos rápidos:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = { handleVoicePhrase("Malli sube el brillo") }, modifier = Modifier.weight(1f)) {
+                                        Text("☀️ +Brillo", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(onClick = { handleVoicePhrase("Malli sube el volumen") }, modifier = Modifier.weight(1f)) {
+                                        Text("🔊 +Volumen", fontSize = 12.sp)
+                                    }
+                                }
+                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                                    OutlinedButton(onClick = { handleVoicePhrase("Malli toma una foto") }, modifier = Modifier.weight(1f)) {
+                                        Text("📷 Foto", fontSize = 12.sp)
+                                    }
+                                    OutlinedButton(onClick = { handleVoicePhrase("Malli cual es mi numero") }, modifier = Modifier.weight(1f)) {
+                                        Text("📱 Mi número", fontSize = 12.sp)
+                                    }
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = { voiceDialogOpen.value = false }) {
+                                Text("Cerrar", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    )
+                }
+
+                // Alerta de Medicina (cuando suena la alarma médica)
+                val medAlert = activeMedReminder.value
+                if (medAlert != null) {
+                    AlertDialog(
+                        onDismissRequest = { activeMedReminder.value = null },
+                        title = { Text("💊 Es hora de tu medicina", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text("${medAlert.name} (${medAlert.dose})", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MalliColors.Teal)
+                                if (medAlert.instructions.isNotBlank()) {
+                                    Text(medAlert.instructions, fontSize = 16.sp)
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    telemetry.increment("meds_taken_on_time")
+                                    activeMedReminder.value = null
+                                    speak("Excelente, anoté que ya tomaste tu medicina.")
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal)
+                            ) {
+                                Text("✅ YA ME LA TOMÉ", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            OutlinedButton(
+                                onClick = {
+                                    telemetry.increment("meds_snoozed")
+                                    activeMedReminder.value = null
+                                    timerSecondsState.intValue = 10 * 60
+                                    speak("De acuerdo, te recordaré en 10 minutos.")
+                                }
+                            ) {
+                                Text("⏱️ En 10 minutos")
+                            }
+                        }
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MessagingBridgeScreen(
+    title: String,
+    subtitle: String,
+    fontBump: Float,
+    contacts: List<FamilyContact>,
+    primaryActionLabel: String,
+    onContactAction: (FamilyContact) -> Unit,
+    onOpenFullApp: () -> Unit,
+    onBack: () -> Unit,
+    onHelp: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        MalliSubScreenHeader(title, fontBump, onBack, onHelp)
+        Text(subtitle, fontSize = (15f * fontBump).sp, color = MalliColors.InkMuted)
+        Button(
+            onClick = onOpenFullApp,
+            colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(60.dp)
+        ) {
+            Text(primaryActionLabel, fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
+        }
+        contacts.forEach { c ->
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.Border),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(c.name, fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                        Text(c.role, fontSize = (14f * fontBump).sp, color = MalliColors.InkMuted)
+                    }
+                    Button(
+                        onClick = { onContactAction(c) },
+                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text("Escribir", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun YouTubeMusicBridgeScreen(
+    fontBump: Float,
+    onSearchYouTube: (String) -> Unit,
+    onBack: () -> Unit,
+    onHelp: () -> Unit
+) {
+    var query by remember { mutableStateOf("") }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        MalliSubScreenHeader("🎵 YouTube Música y Videos", fontBump, onBack, onHelp)
+        OutlinedTextField(
+            value = query,
+            onValueChange = { query = it },
+            label = { Text("Escribe una canción o cantante") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Button(
+            onClick = { onSearchYouTube(query) },
+            colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(56.dp)
+        ) {
+            Text("▶️ Buscar en YouTube", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
+        }
+        Text("Accesos rápidos de música:", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+        listOf(
+            "Boleros clásicos inolvidables",
+            "Rancheras y música mexicana",
+            "Marimba y música tradicional",
+            "Música instrumental tranquila para descansar"
+        ).forEach { preset ->
+            OutlinedButton(
+                onClick = { onSearchYouTube(preset) },
+                shape = RoundedCornerShape(12.dp),
+                modifier = Modifier.fillMaxWidth().height(54.dp)
+            ) {
+                Text("🎶 $preset", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+            }
+        }
+    }
+}
+
+private fun formatClockNow(): String = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+private fun formatDayPeriod(): String {
+    val h = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
+    return when {
+        h in 5..11 -> "Mañana"
+        h in 12..18 -> "Tarde"
+        else -> "Noche"
+    }
+}
+
+private fun formatShortDate(): String =
+    SimpleDateFormat("EEEE d 'de' MMMM", Locale("es", "MX")).format(Date()).replaceFirstChar { it.uppercase() }

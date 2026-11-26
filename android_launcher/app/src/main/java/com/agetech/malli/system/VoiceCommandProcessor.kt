@@ -1,0 +1,177 @@
+package com.agetech.malli.system
+
+import com.agetech.malli.security.PhishingAnalyzer
+
+/**
+ * Procesador determinista Pre-IA de comandos por voz (100% offline, latencia cero).
+ * Reconoce la palabra clave "Malli" / "Malla" / "Mayi" y traduce frases cotidianas
+ * del adulto mayor en acciones exactas del launcher y del sistema.
+ */
+object VoiceCommandProcessor {
+
+    sealed class CommandAction {
+        data object WakeOnly : CommandAction()
+        data object SpeakerAndMaxVolume : CommandAction()
+        data class SpeakerToggle(val enable: Boolean) : CommandAction()
+        data object HangUpCall : CommandAction()
+        data class BrightnessChange(val increase: Boolean) : CommandAction()
+        data class VolumeChange(val increase: Boolean) : CommandAction()
+        data class FlashlightToggle(val enable: Boolean) : CommandAction()
+        data object OpenCamera : CommandAction()
+        data object OpenPhotos : CommandAction()
+        data object OpenSpeakerConnect : CommandAction()
+        data object OpenWifiConnect : CommandAction()
+        data class SearchYouTube(val query: String) : CommandAction()
+        data class SearchGoogle(val query: String) : CommandAction()
+        data object OpenPasswords : CommandAction()
+        data object OpenCalendar : CommandAction()
+        data class AddCalendarEvent(val title: String, val dayGroup: String) : CommandAction()
+        data class StartKitchenTimer(val minutes: Int) : CommandAction()
+        data class CalculatorResult(val expression: String, val result: Long) : CommandAction()
+        data object ReadOwnNumber : CommandAction()
+        data object ReadNextMedication : CommandAction()
+        data class CallContact(val queryName: String, val isVideo: Boolean, val speakerOn: Boolean) : CommandAction()
+        data object OpenMagnifier : CommandAction()
+        data object OpenLocation : CommandAction()
+        data object FontExtraLarge : CommandAction()
+        data class Unknown(val original: String) : CommandAction()
+    }
+
+    private val wakePrefixRegex = Regex(
+        """^(?:oye\s+|hola\s+)?(?:malli|malla|mayi|maly|mali|molly)\b[\s,.:!?-]*""",
+        RegexOption.IGNORE_CASE
+    )
+    private val calcRegex = Regex("""(\d+)\s*(mas|\+|menos|-|por|x|\*)\s*(\d+)""")
+    private val numberRegex = Regex("""(\d+)""")
+
+    fun parse(rawInput: String): CommandAction {
+        val norm = PhishingAnalyzer.normalize(rawInput)
+        if (norm.isBlank()) return CommandAction.Unknown(rawInput)
+
+        val hasWake = wakePrefixRegex.containsMatchIn(norm)
+        val cmd = norm.replace(wakePrefixRegex, "").trim()
+        if (hasWake && cmd.isBlank()) return CommandAction.WakeOnly
+
+        // 1. Comando compuesto en llamada ("malli pon altavoz no escucho")
+        if (cmd.contains("altavoz") && (cmd.contains("no escucho") || cmd.contains("no oigo") || cmd.contains("mas volumen") || cmd.contains("sube"))) {
+            return CommandAction.SpeakerAndMaxVolume
+        }
+        if (cmd.contains("altavoz")) {
+            val turnOff = cmd.contains("quita") || cmd.contains("apaga") || cmd.contains("desactiva")
+            return CommandAction.SpeakerToggle(!turnOff)
+        }
+        if (cmd.contains("cuelga") || cmd.contains("colgar") || cmd.contains("termina la llamada")) {
+            return CommandAction.HangUpCall
+        }
+
+        // 2. Brillo y volumen
+        if (cmd.contains("mas brillo") || cmd.contains("sube el brillo") || cmd.contains("subir brillo") || cmd.contains("muy oscuro")) {
+            return CommandAction.BrightnessChange(true)
+        }
+        if (cmd.contains("menos brillo") || cmd.contains("baja el brillo") || cmd.contains("bajar brillo") || cmd.contains("lastima la luz")) {
+            return CommandAction.BrightnessChange(false)
+        }
+        if (cmd.contains("mas volumen") || cmd.contains("sube el volumen") || cmd.contains("subir volumen") || cmd.contains("no escucho") || cmd.contains("no oigo")) {
+            return CommandAction.VolumeChange(true)
+        }
+        if (cmd.contains("menos volumen") || cmd.contains("baja el volumen") || cmd.contains("bajar volumen")) {
+            return CommandAction.VolumeChange(false)
+        }
+
+        // 3. Linterna, Cámara, Fotos, Bocina, Wi-Fi
+        if (cmd.contains("linterna") || cmd.contains("prende la luz") || cmd.contains("apaga la luz")) {
+            val turnOff = cmd.contains("apaga") || cmd.contains("quita")
+            return CommandAction.FlashlightToggle(!turnOff)
+        }
+        if (cmd.contains("toma una foto") || cmd.contains("tomar foto") || cmd.contains("abre la camara") || cmd.contains("sacar foto")) {
+            return CommandAction.OpenCamera
+        }
+        if (cmd.contains("fotos") || cmd.contains("galeria") || cmd.contains("album")) {
+            return CommandAction.OpenPhotos
+        }
+        if (cmd.contains("bocina") || cmd.contains("audifono") || cmd.contains("aparato auditivo")) {
+            return CommandAction.OpenSpeakerConnect
+        }
+        if (cmd.contains("wifi") || cmd.contains("wi-fi") || cmd.contains("conectame al internet") || cmd.contains("poner internet")) {
+            return CommandAction.OpenWifiConnect
+        }
+
+        // 4. Mi propio número, calculadora hablada y temporizador de cocina
+        if (cmd.contains("cual es mi numero") || cmd.contains("mi propio numero")) {
+            return CommandAction.ReadOwnNumber
+        }
+        if (cmd.contains("cuanto es ")) {
+            val m = calcRegex.find(cmd)
+            if (m != null) {
+                val a = m.groupValues[1].toLongOrNull() ?: 0L
+                val op = m.groupValues[2]
+                val b = m.groupValues[3].toLongOrNull() ?: 0L
+                val res = when (op) {
+                    "mas", "+" -> a + b
+                    "menos", "-" -> a - b
+                    else -> a * b
+                }
+                return CommandAction.CalculatorResult("$a $op $b", res)
+            }
+        }
+        if (cmd.contains("avisame en ") || cmd.contains("temporizador") || cmd.contains("estufa")) {
+            val mins = numberRegex.find(cmd)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 180) ?: 15
+            return CommandAction.StartKitchenTimer(mins)
+        }
+
+        // 5. YouTube Música y Google Seguro
+        if (cmd.contains("youtube") || cmd.contains("musica") || cmd.contains("cancion") || cmd.contains("boleros") || cmd.contains("rancheras") || cmd.contains("marimba")) {
+            val clean = cmd
+                .replace(Regex("(?:busca(?:r)?|pon(?:er)?|quiero poner)\\s*(?:en\\s+youtube)?"), "")
+                .replace(Regex("(?:en\\s+youtube|musica\\s+de|canciones\\s+de)"), "")
+                .trim()
+                .ifBlank { "Boleros clásicos inolvidables" }
+            return CommandAction.SearchYouTube(clean)
+        }
+        if (cmd.contains("google") || cmd.startsWith("busca ") || cmd.startsWith("buscar ")) {
+            val clean = cmd
+                .replace(Regex("busca(?:r)?\\s+en\\s+google"), "")
+                .replace(Regex("abre\\s+google"), "")
+                .replace(Regex("^busca(?:r)?\\s+"), "")
+                .trim()
+            return CommandAction.SearchGoogle(clean)
+        }
+
+        // 6. Contraseñas, Calendario, Lupa, Ubicación, Medicina
+        if (cmd.contains("contrasena") || cmd.contains("clave")) return CommandAction.OpenPasswords
+        if (cmd.contains("calendario") || cmd.contains("agenda") || cmd.contains("anota")) {
+            if (cmd.contains("anota") || cmd.contains("agrega")) {
+                val title = cmd.replace(Regex(".*(?:anota|agrega)(?:\\s+en\\s+mi\\s+calendario)?(?:\\s+que)?"), "")
+                    .trim()
+                    .ifBlank { "Recordatorio personal" }
+                val day = when {
+                    cmd.contains("hoy") -> "Hoy"
+                    cmd.contains("manana") -> "Mañana"
+                    else -> "Esta semana"
+                }
+                return CommandAction.AddCalendarEvent(title, day)
+            }
+            return CommandAction.OpenCalendar
+        }
+        if (cmd.contains("lupa") || cmd.contains("agrandar")) return CommandAction.OpenMagnifier
+        if (cmd.contains("donde estoy") || cmd.contains("ubicacion") || cmd.contains("regresar a casa")) return CommandAction.OpenLocation
+        if (cmd.contains("medicina") || cmd.contains("pastilla") || cmd.contains("receta")) return CommandAction.ReadNextMedication
+        if (cmd.contains("letra mas grande") || cmd.contains("no veo bien")) return CommandAction.FontExtraLarge
+
+        // 7. Llamadas y Videollamadas
+        if (cmd.contains("videollamada") || cmd.contains("video llamada")) {
+            val target = cmd.replace(Regex(".*(?:videollamada|video llamada)(?:\\s+(?:con|a))?"), "").trim()
+            return CommandAction.CallContact(target, isVideo = true, speakerOn = true)
+        }
+        if (cmd.contains("llama") || cmd.contains("llamar")) {
+            val speaker = cmd.contains("altavoz")
+            val target = cmd.replace(Regex(".*(?:llama(?:r)?)(?:\\s+a)?"), "")
+                .replace("en altavoz", "")
+                .replace("con altavoz", "")
+                .trim()
+            return CommandAction.CallContact(target, isVideo = false, speakerOn = speaker)
+        }
+
+        return CommandAction.Unknown(rawInput)
+    }
+}

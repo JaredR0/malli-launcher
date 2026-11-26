@@ -1,0 +1,118 @@
+name: Compilar y Publicar MALLI 1.0 APK + QR
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "malli-release-pages"
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Configurar Java 17 (Temurin)
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Mantener firma persistente para actualizaciones OTA
+        id: cache-keystore
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: malli-signing-keystore-v1
+
+      - name: Generar keystore local si no existe en caché
+        if: steps.cache-keystore.outputs.cache-hit != 'true'
+        run: |
+          mkdir -p ~/.android
+          if [ ! -f ~/.android/debug.keystore ]; then
+            keytool -genkey -v \
+              -keystore ~/.android/debug.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=MALLI Launcher,O=AgeTech,C=MX"
+          fi
+
+      - name: Configurar Gradle 8.7
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.7'
+
+      - name: Ejecutar pruebas unitarias y compilar APK de MALLI 1.0
+        working-directory: android_launcher
+        run: |
+          gradle testDebugUnitTest assembleRelease \
+            -PmalliOtaUrl="https://github.com/${{ github.repository }}/releases/latest/download/malli-launcher.apk" \
+            --no-daemon --stacktrace
+
+      - name: Preparar archivo malli-launcher.apk
+        run: |
+          mkdir -p dist
+          cp android_launcher/app/build/outputs/apk/release/app-release.apk dist/malli-launcher.apk
+          ls -lh dist/malli-launcher.apk
+
+      - name: Guardar copia del APK como artefacto
+        uses: actions/upload-artifact@v4
+        with:
+          name: malli-launcher-apk
+          path: dist/malli-launcher.apk
+          retention-days: 30
+
+      - name: Publicar Release oficial con enlace directo de descarga
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v1.0 >/dev/null 2>&1; then
+            gh release upload v1.0 dist/malli-launcher.apk --clobber
+            gh release edit v1.0 --latest --title "MALLI 1.0 — Launcher Personal para Adultos Mayores"
+          else
+            gh release create v1.0 dist/malli-launcher.apk \
+              --title "MALLI 1.0 — Launcher Personal para Adultos Mayores" \
+              --notes "Primera versión compilada lista para instalar directamente en Android escaneando el Código QR o tocando malli-launcher.apk." \
+              --latest
+          fi
+
+  deploy-qr-page:
+    needs: build-and-release
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Preparar página de descarga con Código QR
+        run: |
+          mkdir -p _site
+          sed "s|__GITHUB_REPO__|${{ github.repository }}|g" descarga_qr/index.html > _site/index.html
+          cp launcher_html/qr_generator.js _site/qr_generator.js
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Subir artefacto web de GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Desplegar página de descarga con QR
+        id: deployment
+        uses: actions/deploy-pages@v4

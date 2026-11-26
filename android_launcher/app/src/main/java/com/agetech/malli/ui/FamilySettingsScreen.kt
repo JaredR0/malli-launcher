@@ -1,0 +1,278 @@
+package com.agetech.malli.ui
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.agetech.malli.BuildConfig
+import com.agetech.malli.data.EncryptedVaultRepository
+import com.agetech.malli.data.FamilyContact
+import com.agetech.malli.data.PilotTelemetryExporter
+import com.agetech.malli.ui.theme.MalliColors
+import com.agetech.malli.ui.theme.MalliSubScreenHeader
+import java.util.UUID
+
+/**
+ * Ajustes de Familia (protegido por Clave Familiar de 4 dígitos, por defecto 1234).
+ * Permite configurar número propio, dirección de casa, tamaño de letra, tema visual,
+ * velocidad de voz, modo práctica SOS, contactos, reabrir configuración inicial,
+ * exportar métricas anónimas del piloto y buscar actualizaciones OTA de MALLI.
+ */
+@Composable
+fun FamilySettingsScreen(
+    fontBump: Float,
+    repo: EncryptedVaultRepository,
+    contacts: List<FamilyContact>,
+    onSettingsChanged: () -> Unit,
+    onContactsChanged: (List<FamilyContact>) -> Unit,
+    onReopenInitialSetup: () -> Unit,
+    onSpeak: (String) -> Unit,
+    onBack: () -> Unit,
+    onHelp: () -> Unit
+) {
+    val context = LocalContext.current
+    var unlocked by remember { mutableStateOf(false) }
+    var pinInput by remember { mutableStateOf("") }
+    var pinError by remember { mutableStateOf<String?>(null) }
+
+    var ownNumber by remember { mutableStateOf(repo.myOwnPhoneNumber) }
+    var homeAddress by remember { mutableStateOf(repo.homeAddressLabel) }
+    var portalUrl by remember { mutableStateOf(repo.portalBaseUrl) }
+    var fontXl by remember { mutableStateOf(repo.fontScaleXl) }
+    var themeMode by remember { mutableStateOf(repo.themeMode) }
+    var sosSim by remember { mutableStateOf(repo.sosSimulationMode) }
+    var voiceRate by remember { mutableFloatStateOf(repo.voiceRate) }
+
+    var newContactName by remember { mutableStateOf("") }
+    var newContactRole by remember { mutableStateOf("Familia") }
+    var newContactPhone by remember { mutableStateOf("") }
+
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        MalliSubScreenHeader("⚙️ Ajustes de Familia", fontBump, onBack, onHelp)
+
+        if (!unlocked) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.Border),
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Zona protegida para familiares o cuidadores",
+                        fontSize = (18f * fontBump).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MalliColors.Navy
+                    )
+                    Text(
+                        "Escribe la clave familiar de 4 dígitos (clave inicial: 1234).",
+                        fontSize = (15f * fontBump).sp,
+                        color = MalliColors.InkMuted
+                    )
+                    OutlinedTextField(
+                        value = pinInput,
+                        onValueChange = { if (it.length <= 4) pinInput = it.filter(Char::isDigit) },
+                        label = { Text("Clave familiar") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    if (pinError != null) {
+                        Text(pinError!!, color = MalliColors.DangerInk, fontWeight = FontWeight.SemiBold)
+                    }
+                    Button(
+                        onClick = {
+                            if (pinInput == repo.familyPin) {
+                                unlocked = true
+                                pinError = null
+                            } else {
+                                pinError = "Clave incorrecta."
+                                pinInput = ""
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(54.dp)
+                    ) {
+                        Text("Entrar a Ajustes de Familia", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        } else {
+            // Datos básicos del adulto mayor
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.Border),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Datos personales y casa", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    OutlinedTextField(value = ownNumber, onValueChange = { ownNumber = it }, label = { Text("Número propio de este teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = homeAddress, onValueChange = { homeAddress = it }, label = { Text("Dirección de Casa (para botón Regresar a Casa)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = portalUrl, onValueChange = { portalUrl = it }, label = { Text("Dirección de Portal Médico (opcional)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = {
+                            repo.myOwnPhoneNumber = ownNumber.trim()
+                            repo.homeAddressLabel = homeAddress.trim()
+                            repo.portalBaseUrl = portalUrl.trim().ifBlank { "http://127.0.0.1:8080" }
+                            onSettingsChanged()
+                            onSpeak("Datos guardados.")
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text("Guardar datos personales", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Accesibilidad y voz
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.Border),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Lectura, Contraste y Voz", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Letra Extra Grande", fontSize = 16.sp)
+                        Switch(checked = fontXl, onCheckedChange = {
+                            fontXl = it
+                            repo.fontScaleXl = it
+                            onSettingsChanged()
+                        })
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("Modo Práctica en botón AYUDA (no llama a emergencias)", modifier = Modifier.weight(1f), fontSize = 14.sp)
+                        Switch(checked = sosSim, onCheckedChange = {
+                            sosSim = it
+                            repo.sosSimulationMode = it
+                            onSettingsChanged()
+                        })
+                    }
+                    Text("Estilo de pantalla:", fontWeight = FontWeight.SemiBold)
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf("default" to "Claro", "high-contrast" to "Alto Contraste", "night" to "Noche").forEach { (id, lbl) ->
+                            FilterChip(
+                                selected = themeMode == id,
+                                onClick = {
+                                    themeMode = id
+                                    repo.themeMode = id
+                                    onSettingsChanged()
+                                },
+                                label = { Text(lbl) }
+                            )
+                        }
+                    }
+                    Text("Velocidad de voz de MALLI: ${"%.2f".format(voiceRate)}x")
+                    Slider(
+                        value = voiceRate,
+                        onValueChange = {
+                            voiceRate = it
+                            repo.voiceRate = it
+                            onSettingsChanged()
+                        },
+                        valueRange = 0.7f..1.1f
+                    )
+                }
+            }
+
+            // Agregar contacto familiar
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.Border),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Agregar contacto familiar", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    OutlinedTextField(value = newContactName, onValueChange = { newContactName = it }, label = { Text("Nombre (ej. Nieta Sofía)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newContactRole, onValueChange = { newContactRole = it }, label = { Text("Parentesco") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = newContactPhone, onValueChange = { newContactPhone = it }, label = { Text("Teléfono") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(
+                        onClick = {
+                            if (newContactName.isNotBlank() && newContactPhone.isNotBlank()) {
+                                val updated = contacts + FamilyContact(
+                                    id = UUID.randomUUID().toString(),
+                                    name = newContactName.trim(),
+                                    role = newContactRole.trim().ifBlank { "Familia" },
+                                    phone = newContactPhone.trim()
+                                )
+                                repo.saveContacts(updated)
+                                onContactsChanged(updated)
+                                newContactName = ""
+                                newContactPhone = ""
+                                onSpeak("Contacto familiar agregado.")
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text("+ Guardar contacto familiar", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Mantenimiento, actualización OTA y piloto
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.Border),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Mantenimiento y Actualizaciones", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    Button(
+                        onClick = {
+                            try {
+                                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(BuildConfig.OTA_APK_URL))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                context.startActivity(intent)
+                            } catch (_: Exception) {
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                    ) {
+                        Text("🔄 Buscar actualización de MALLI", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = onReopenInitialSetup,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text("🛠️ Volver a abrir Configuración de Permisos", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    }
+                    OutlinedButton(
+                        onClick = { PilotTelemetryExporter(repo).shareTelemetryReport(context) },
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                    ) {
+                        Text("📊 Exportar métricas anónimas (Estudio Piloto)", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    }
+                }
+            }
+        }
+    }
+}

@@ -1,0 +1,1142 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>MALLI — Launcher Accesible para Adultos Mayores (Iteración v3.0)</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="workspace">
+    <!-- ==================== SIMULADOR DE TELÉFONO (LAUNCHER MALLI v3.0) ==================== -->
+    <div class="phone-frame" aria-label="Simulador de teléfono con Launcher MALLI">
+      <div class="phone-notch"></div>
+      <div class="phone-screen" id="phoneScreen">
+        <div class="brightness-overlay" id="brightnessOverlay"></div>
+        <div class="phone-toast" id="phoneToast" role="status" aria-live="polite"></div>
+
+        <!-- Barra superior simplificada con orientación de momento del día -->
+        <header class="status-bar">
+          <div class="status-left">
+            <button type="button" class="malli-mini-btn" id="btnFamilyHold" title="Mantén presionado para Modo Familiar">M</button>
+            <div>
+              <div class="status-clock" id="clockTime">1:35 PM</div>
+              <div class="status-date" id="clockDate">Jueves por la tarde</div>
+            </div>
+          </div>
+          <div class="status-right">
+            <span id="batteryText">🔋 86%</span>
+            <button type="button" class="net-pill" id="netPill" title="Toca para conectar a otra red Wi-Fi">📶 Wi-Fi: En casa</button>
+          </div>
+        </header>
+
+        <!-- Bandas prioritarias (Linterna / Batería baja / Aviso activo de señal) -->
+        <button type="button" class="priority-strip strip-flashlight" id="stripFlashlight">
+          🔦 Linterna encendida — Toca aquí para apagar
+        </button>
+        <button type="button" class="priority-strip strip-battery" id="stripBattery">
+          🪫 Poca batería — Conecta tu cargador pronto
+        </button>
+        <button type="button" class="priority-strip strip-network-advisor" id="stripNetworkAdvisor">
+          📶 Tu internet está muy lejos. Acércate a la cajita del internet para llamar bien.
+        </button>
+
+        <!-- Cuerpo de vistas -->
+        <main class="screen-body" id="screenBody">
+
+          <!-- VISTA 0: ACCESO ÚNICO REAL (1 SOLO TOQUE, PERSISTENTE) -->
+          <section class="view active" id="view-onboarding">
+            <div class="card">
+              <div class="malli-logo">M</div>
+              <h2 style="margin:0; text-align:center; font-size:1.35em; color:#0c416d;">Hola, soy MALLI</h2>
+              <p style="margin:0; text-align:center; font-size:1.04em; line-height:1.45; font-weight:600;">
+                Solo necesito tu permiso <strong>una sola vez</strong> para poder ayudarte en todo lo que necesites:
+              </p>
+              <ul class="perm-list">
+                <li>🛡️ <strong>Cuidarte de engaños:</strong> bloqueo anuncios falsos, páginas peligrosas y mensajes de estafa.</li>
+                <li>🗣️ <strong>Escucharte cuando digas "Malli":</strong> puedo subir el volumen, poner altavoz en llamadas, buscar música o ayudarte sin tocar menús difíciles.</li>
+                <li>💊 <strong>Acompañarte cada día:</strong> te recuerdo tus medicinas, tus citas y cuido tus contraseñas con tu número secreto.</li>
+              </ul>
+              <button type="button" class="big-btn green" id="btnActivateOnce" style="font-size:1.1em; padding:16px;">
+                ✅ Sí, activar MALLI una sola vez
+              </button>
+              <p style="margin:0; text-align:center; font-size:0.9em; color:var(--ink-muted);">
+                No volveré a molestarte pidiendo permisos.
+              </p>
+            </div>
+          </section>
+
+          <!-- VISTA 1: PANTALLA PRINCIPAL (2 PÁGINAS DE 6 ÍCONOS GRANDES) -->
+          <section class="view" id="view-home">
+            <div class="shield-banner">
+              <span id="shieldSummary">🛡️ Protegido contra anuncios y engaños</span>
+            </div>
+
+            <div class="quick-meters">
+              <div class="meter-chip" id="meterBrightness">☀️ 85%</div>
+              <div class="meter-chip" id="meterVolume">🔊 75%</div>
+              <div class="meter-chip" id="meterSpeaker">📢 Altavoz: No</div>
+            </div>
+
+            <!-- Tarjeta proactiva de hábito aprendido (máx. 1 a la vez) -->
+            <div class="habit-card" id="habitSuggestionCard" style="display:none;">
+              <div id="habitSuggestionText" style="font-size:0.98em; font-weight:800; line-height:1.35;"></div>
+              <div class="habit-actions">
+                <button type="button" class="big-btn green" id="btnHabitAccept" style="min-height:48px; padding:10px;">✅ Sí, por favor</button>
+                <button type="button" class="big-btn outline" id="btnHabitDismiss" style="min-height:48px; padding:10px;">Ahora no</button>
+              </div>
+            </div>
+
+            <!-- Próxima medicina validada -->
+            <div class="med-card" id="homeMedCard">
+              <div class="med-card-header">
+                <span class="med-label">💊 Próxima medicina</span>
+                <span class="sync-badge" id="homeMedSyncBadge">Respaldada y segura</span>
+              </div>
+              <div class="med-title" id="homeMedTitle">Losartán 50 mg — 08:00 y 20:00</div>
+              <div class="med-sub" id="homeMedSub">Tomar después de comer · Dra. María López</div>
+            </div>
+
+            <!-- PÁGINA 1: LO QUE MÁS USO (6 cuadros grandes simétricos) -->
+            <div class="app-grid" id="homeGridPage1">
+              <button type="button" class="app-tile tile-calls" data-nav="calls">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2A19.8 19.8 0 0 1 3.1 5.18 2 2 0 0 1 5.11 3h3a2 2 0 0 1 2 1.72c.12.9.33 1.78.63 2.62a2 2 0 0 1-.45 2.11L9.09 10.91a16 16 0 0 0 4 4l1.46-1.2a2 2 0 0 1 2.11-.45c.84.3 1.72.51 2.62.63A2 2 0 0 1 22 16.92z"/>
+                </svg>
+                <span>Llamar / Video</span>
+              </button>
+
+              <button type="button" class="app-tile tile-whatsapp" data-nav="messages" data-channel="WhatsApp">
+                <span class="tile-badge" id="badgeWhatsApp">1 filtro</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>
+                </svg>
+                <span>WhatsApp</span>
+              </button>
+
+              <button type="button" class="app-tile tile-camera" data-nav="camera">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M23 19a2 2 0 0 1-2 2H3a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h4l2-3h6l2 3h4a2 2 0 0 1 2 2z" />
+                  <circle cx="12" cy="13" r="4" />
+                </svg>
+                <span>Tomar Foto</span>
+              </button>
+
+              <button type="button" class="app-tile tile-photos" data-nav="photos">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <rect x="3" y="3" width="18" height="18" rx="3" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <polyline points="21 15 16 10 5 21" />
+                </svg>
+                <span>Ver Fotos</span>
+              </button>
+
+              <button type="button" class="app-tile tile-youtube" data-nav="music">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <rect x="2" y="5" width="20" height="14" rx="4" />
+                  <polygon points="10 9 16 12 10 15 10 9" fill="currentColor" />
+                </svg>
+                <span>YouTube Música</span>
+              </button>
+
+              <button type="button" class="app-tile tile-doctor" data-nav="doctor">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <rect x="4" y="4" width="16" height="16" rx="3" />
+                  <line x1="12" y1="8" x2="12" y2="16" />
+                  <line x1="8" y1="12" x2="16" y2="12" />
+                </svg>
+                <span>Mi Doctor</span>
+              </button>
+            </div>
+
+            <!-- PÁGINA 2: MÁS HERRAMIENTAS (Ubicación destacada + 8 cuadros simétricos) -->
+            <div class="app-grid" id="homeGridPage2" style="display:none;">
+              <button type="button" class="app-tile tile-location featured-tile-wide" data-nav="location">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                  <circle cx="12" cy="10" r="3" />
+                </svg>
+                <span>¿Dónde estoy? / Regresar a Casa</span>
+              </button>
+
+              <button type="button" class="app-tile tile-calendar" data-nav="calendar">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <rect x="3" y="4" width="18" height="18" rx="3" />
+                  <line x1="16" y1="2" x2="16" y2="6" />
+                  <line x1="8" y1="2" x2="8" y2="6" />
+                  <line x1="3" y1="10" x2="21" y2="10" />
+                </svg>
+                <span>Calendario</span>
+              </button>
+
+              <button type="button" class="app-tile tile-google" data-nav="google">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <circle cx="11" cy="11" r="7" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <span>Buscar en Google</span>
+              </button>
+
+              <button type="button" class="app-tile tile-passwords" data-nav="passwords">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <circle cx="8" cy="15" r="4" />
+                  <path d="M11 12l9-9" />
+                  <path d="M17 6l3 3" />
+                  <path d="M14 9l2 2" />
+                </svg>
+                <span>Contraseñas</span>
+              </button>
+
+              <button type="button" class="app-tile tile-apps" data-nav="appstore">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z" />
+                  <polyline points="3.27 6.96 12 12.01 20.73 6.96" />
+                  <line x1="12" y1="22.08" x2="12" y2="12" />
+                </svg>
+                <span>Aplicaciones</span>
+              </button>
+
+              <button type="button" class="app-tile tile-speaker" data-nav="speaker">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" />
+                  <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+                  <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+                </svg>
+                <span>Conectar Bocina o Audífonos</span>
+              </button>
+
+              <button type="button" class="app-tile tile-magnifier" data-nav="magnifier">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <circle cx="11" cy="11" r="7" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                  <line x1="11" y1="8" x2="11" y2="14" />
+                  <line x1="8" y1="11" x2="14" y2="11" />
+                </svg>
+                <span>Lupa con Luz</span>
+              </button>
+
+              <button type="button" class="app-tile tile-sms" data-nav="messages" data-channel="SMS">
+                <span class="tile-badge" id="badgeSMS">1 filtro</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <rect x="3" y="5" width="18" height="14" rx="3" />
+                  <polyline points="3 7 12 13 21 7" />
+                </svg>
+                <span>Mensajes SMS</span>
+              </button>
+
+              <button type="button" class="app-tile tile-messenger" data-nav="messages" data-channel="Messenger">
+                <span class="tile-badge" id="badgeMessenger" style="display:none;">0</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+                  <path d="M12 2C6.48 2 2 6.14 2 11.25c0 2.9 1.45 5.49 3.72 7.18V22l3.4-1.87c.91.25 1.88.39 2.88.39 5.52 0 10-4.14 10-9.27S17.52 2 12 2z"/>
+                  <polyline points="7.5 13 10.5 9.8 13.3 12 16.5 9.5" />
+                </svg>
+                <span>Messenger</span>
+              </button>
+            </div>
+
+            <!-- Botón grande y explícito para alternar páginas -->
+            <button type="button" class="page-switch-btn" id="btnToggleHomePage">
+              ➡️ Ver más herramientas (Página 2 de 2)
+            </button>
+          </section>
+
+          <!-- VISTA 2: LLAMADAS, TECLADO NUMÉRICO Y MI PROPIO NÚMERO -->
+          <section class="view" id="view-calls">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="calls">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">Llamar y Teléfono</h2>
+
+            <!-- Mi propio número siempre visible para darlo en clínica o farmacia -->
+            <div class="shield-banner" style="background:#edf3fa; color:var(--malli-navy); border-color:#b6c8de;">
+              <span id="myOwnPhoneLabel">📱 Mi propio número: 5544-3322</span>
+            </div>
+
+            <!-- Aviso claro de llamada perdida si no alcanzó a contestar -->
+            <div class="habit-card" id="missedCallBanner" style="display:none;">
+              <div id="missedCallText" style="font-weight:700;">📞 Tienes 1 llamada perdida de Hija María</div>
+              <button type="button" class="big-btn green" id="btnReturnMissedCall" style="min-height:48px; padding:10px;">
+                📞 Devolver la llamada ahora
+              </button>
+            </div>
+
+            <!-- Botón para abrir teclado y marcar a farmacia / taxi / vecino -->
+            <button type="button" class="big-btn outline" id="btnToggleDialpad">
+              🔢 Marcar un número con teclado
+            </button>
+
+            <div class="card" id="dialpadCard" style="display:none;">
+              <div class="pin-dots" id="dialpadDisplay" style="letter-spacing:0.12rem; font-size:1.45rem;">Escribe el número</div>
+              <div class="numpad-grid" id="phoneDialpadGrid"></div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button type="button" class="big-btn green" id="btnDialCallNow">📞 Llamar</button>
+                <button type="button" class="big-btn outline" id="btnSaveDialedNumber">+ Guardar</button>
+              </div>
+            </div>
+
+            <div id="activeCallBox" class="call-active-box" style="display:none;">
+              <div id="activeCallType" style="font-size:0.96em; opacity:0.9;">En llamada</div>
+              <div id="activeCallName" style="font-size:1.45em; font-weight:800;">Hija María</div>
+              <div style="font-size:0.88em; background:rgba(255,255,255,0.14); padding:8px; border-radius:10px;">
+                🎙️ Puedes decir: <strong>"Malli pon altavoz no escucho"</strong>
+              </div>
+              <div id="activeCallVideoHint" style="background:rgba(255,255,255,0.14); border-radius:12px; padding:14px; display:none;">
+                📹 Cámara encendida — Viendo a tu familiar
+              </div>
+              <button type="button" class="big-btn" id="btnToggleSpeakerInCall" style="background:#0284c7;">
+                📢 ALTAVOZ: DESACTIVADO
+              </button>
+              <button type="button" class="big-btn" id="btnVolUpInCall" style="background:#1e3a5f;">
+                🔊 Subir Volumen
+              </button>
+              <button type="button" class="big-btn red" id="btnHangUp">🔴 COLGAR LLAMADA</button>
+            </div>
+
+            <div id="contactsList" style="display:flex; flex-direction:column; gap:10px;"></div>
+          </section>
+
+          <!-- VISTA 3: MENSAJES PROTEGIDOS -->
+          <section class="view" id="view-messages">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="messages">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title" id="messagesTitle">WhatsApp Protegido</h2>
+            <div class="shield-banner" style="font-size:0.9em;">
+              <span>🛡️ Tus mensajes son privados y MALLI bloquea engaños automáticamente.</span>
+            </div>
+            <button type="button" class="big-btn outline" id="btnWhatsAppStatusDemo" style="display:none;">
+              📸 Subir foto a mi Estado de WhatsApp
+            </button>
+            <div id="messagesList" style="display:flex; flex-direction:column; gap:10px;"></div>
+          </section>
+
+          <!-- VISTA 4: YOUTUBE MÚSICA -->
+          <section class="view" id="view-music">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="music">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">YouTube Música (Sin anuncios)</h2>
+
+            <div class="card">
+              <div class="form-field">
+                <label for="musicSearchInput">¿Qué música quieres escuchar?</label>
+                <div class="input-with-mic">
+                  <input id="musicSearchInput" placeholder="Ej. Rocío Dúrcal, Boleros..." />
+                  <button type="button" class="mic-mini-btn" data-dictate="musicSearchInput" title="Dictar con tu voz">🎙️</button>
+                </div>
+              </div>
+              <button type="button" class="big-btn" style="background:#b71c1c;" id="btnPlaySearchMusic">
+                ▶️ Buscar y Poner Música
+              </button>
+            </div>
+
+            <div class="music-player-box" id="musicPlayerBox">
+              <div style="font-size:0.9em; color:#93c5fd; font-weight:700;">🛡️ Sin anuncios molestos</div>
+              <div id="nowPlayingTitle" style="font-size:1.12em; font-weight:800;">🎵 Selecciona o pide música diciendo "Malli"</div>
+              <div id="nowPlayingStatus" style="font-size:0.92em; color:#cbd5e1;">Listo para reproducir</div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button type="button" class="big-btn green" id="btnTogglePlayMusic">▶️ Reproducir</button>
+                <button type="button" class="big-btn" style="background:#0284c7;" id="btnMusicSpeaker">📢 Altavoz</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div style="font-weight:800;">Tus favoritas rápidas:</div>
+              <div class="voice-chip-row">
+                <button type="button" class="voice-chip" data-music="Boleros clásicos inolvidables">🎻 Boleros</button>
+                <button type="button" class="voice-chip" data-music="Rocío Dúrcal — Grandes éxitos">🎤 Rocío Dúrcal</button>
+                <button type="button" class="voice-chip" data-music="Vicente Fernández — Rancheras">🎺 Rancheras</button>
+                <button type="button" class="voice-chip" data-music="Marimba tradicional alegre">🎶 Marimba</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- VISTA 5: BUSCAR EN GOOGLE CON ANALIZADOR PREVIO DE SEGURIDAD -->
+          <section class="view" id="view-google">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="google">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">🔍 Buscar en Google (Seguro)</h2>
+
+            <div class="card">
+              <div class="form-field">
+                <label for="googleSearchInput">¿Qué quieres buscar hoy?</label>
+                <div class="input-with-mic">
+                  <input id="googleSearchInput" placeholder="Ej. Beneficios de la manzanilla, clima..." />
+                  <button type="button" class="mic-mini-btn" data-dictate="googleSearchInput" title="Dictar búsqueda">🎙️</button>
+                </div>
+              </div>
+              <button type="button" class="big-btn" style="background:var(--google);" id="btnRunGoogleSearch">
+                🔍 Buscar con protección
+              </button>
+              <div class="voice-chip-row">
+                <button type="button" class="voice-chip" data-gquery="Recetas saludables bajas en sal">🥗 Recetas</button>
+                <button type="button" class="voice-chip" data-gquery="Clima de hoy">🌤️ Clima</button>
+                <button type="button" class="voice-chip" data-gquery="Portal de correo y cuenta">📧 Mi Correo</button>
+                <button type="button" class="voice-chip" data-gquery="Bono premio banco urgente">⚠️ Probar estafa</button>
+              </div>
+            </div>
+
+            <!-- Estado del Escudo Analizador -->
+            <div class="card" id="googleScanBanner" style="display:none; background:#e0f2fe; border-color:#0284c7; text-align:center;">
+              <strong style="color:#075985;">🛡️ MALLI está revisando que esta página sea segura antes de entrar...</strong>
+            </div>
+
+            <!-- Lista de resultados -->
+            <div id="googleResultsList" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+            <!-- Vista Lectora Segura / Registro con captura de contraseña -->
+            <div class="card" id="googleSafeReader" style="display:none; border-color:var(--malli-green);">
+              <span class="risk-tag safe">✅ PÁGINA SEGURA VERIFICADA POR MALLI</span>
+              <h3 id="readerSiteTitle" style="margin:0; font-size:1.15em;"></h3>
+              <p id="readerSiteBody" style="margin:0; line-height:1.5;"></p>
+              <button type="button" class="big-btn outline" id="btnReadArticleAloud">🗣️ Léemelo en voz alta</button>
+
+              <!-- Simulación de crear cuenta en sitio seguro -> guarda contraseña en bóveda -->
+              <div id="readerAccountBox" style="display:none; border-top:2px solid var(--border); padding-top:10px; margin-top:4px;">
+                <strong style="color:var(--malli-navy);">Crear cuenta o guardar acceso en este sitio</strong>
+                <form id="webCreateAccountForm" style="display:flex; flex-direction:column; gap:8px; margin-top:8px;">
+                  <div class="form-field">
+                    <label for="webAccService">Sitio / Servicio</label>
+                    <input id="webAccService" value="Correo de Google" required />
+                  </div>
+                  <div class="form-field">
+                    <label for="webAccUser">Tu correo o usuario</label>
+                    <input id="webAccUser" value="maria.familia@correo.com" required />
+                  </div>
+                  <div class="form-field">
+                    <label for="webAccPass">Contraseña nueva</label>
+                    <input id="webAccPass" type="text" placeholder="Ej. Sol2026!" required />
+                  </div>
+                  <button type="submit" class="big-btn green">Entrar / Crear cuenta</button>
+                </form>
+              </div>
+
+              <button type="button" class="big-btn" id="btnCloseSafeReader">← Volver a resultados</button>
+            </div>
+
+            <!-- Alerta de sitio bloqueado -->
+            <div class="card" id="googleBlockedAlert" style="display:none; background:var(--danger-bg); border-color:#dc2626;">
+              <span class="risk-tag high">🛑 PÁGINA BLOQUEADA ANTES DE ENTRAR</span>
+              <p id="googleBlockedReason" style="margin:0; font-weight:700; color:var(--danger-ink); line-height:1.45;"></p>
+              <button type="button" class="big-btn green" id="btnCloseBlockedSite">Volver a un lugar seguro</button>
+            </div>
+          </section>
+
+          <!-- VISTA 6: BÓVEDA DE CONTRASEÑAS (PROTEGIDA CON NÚMERO DEL ADULTO MAYOR) -->
+          <section class="view" id="view-passwords">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="passwords">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">🔑 Mis Contraseñas</h2>
+
+            <!-- Bloqueo con teclado numérico gigante -->
+            <div class="card" id="vaultLockBox">
+              <strong id="vaultLockTitle" style="font-size:1.08em; color:var(--passwords); text-align:center;">
+                Elige un número fácil de 4 cifras para cuidar tus contraseñas
+              </strong>
+              <p id="vaultLockSubtitle" style="margin:0; font-size:0.92em; color:var(--ink-muted); text-align:center;">
+                Este número es solo tuyo. Úsalo siempre que quieras ver tus claves.
+              </p>
+              <div class="pin-dots" id="vaultPinDisplay">_ _ _ _</div>
+              <div id="vaultPinError" style="color:#b71c1c; font-weight:800; text-align:center; display:none;"></div>
+              <div class="numpad-grid" id="vaultNumpad"></div>
+              <button type="button" class="big-btn outline" id="btnForgotVaultPin" style="margin-top:4px; font-size:0.9em; min-height:46px;">
+                ¿Olvidaste tu número? Recuperar con un familiar
+              </button>
+            </div>
+
+            <!-- Contenido desbloqueado de contraseñas -->
+            <div id="vaultUnlockedBox" style="display:none; flex-direction:column; gap:12px;">
+              <div class="shield-banner" style="background:var(--warn-bg); color:var(--warn-ink); border-color:#d97706;">
+                <span>🛡️ Recuerda: nunca le dictes estas contraseñas a desconocidos por llamada ni WhatsApp.</span>
+              </div>
+              <div id="passwordsList" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+              <div class="card">
+                <strong style="color:var(--passwords);">+ Guardar otra contraseña</strong>
+                <form id="manualPasswordForm" style="display:flex; flex-direction:column; gap:8px;">
+                  <div class="form-field">
+                    <label for="vaultNewService">¿Para qué es? (Ej. Facebook, Banco, Correo)</label>
+                    <input id="vaultNewService" required placeholder="Ej. Facebook" />
+                  </div>
+                  <div class="form-field">
+                    <label for="vaultNewUser">Usuario o correo</label>
+                    <input id="vaultNewUser" required placeholder="Ej. dona.elena@correo.com" />
+                  </div>
+                  <div class="form-field">
+                    <label for="vaultNewPass">Contraseña</label>
+                    <input id="vaultNewPass" required placeholder="Ej. Nietos2026" />
+                  </div>
+                  <button type="submit" class="big-btn green">💾 Guardar segura</button>
+                </form>
+              </div>
+              <button type="button" class="big-btn outline" id="btnLockVaultNow">🔒 Cerrar y proteger de nuevo</button>
+            </div>
+          </section>
+
+          <!-- VISTA 7: APLICACIONES (TIENDA SIMPLIFICADA Y VERIFICADA) -->
+          <section class="view" id="view-appstore">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="appstore">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">📦 Obtener Aplicaciones</h2>
+
+            <div class="card">
+              <div class="form-field">
+                <label for="appStoreSearch">Buscar una aplicación segura</label>
+                <div class="input-with-mic">
+                  <input id="appStoreSearch" placeholder="Ej. Radio, Zoom, Juegos de memoria..." />
+                  <button type="button" class="mic-mini-btn" data-dictate="appStoreSearch" title="Dictar nombre de app">🎙️</button>
+                </div>
+              </div>
+              <button type="button" class="big-btn" style="background:var(--apps);" id="btnSearchApps">🔍 Revisar y Buscar</button>
+            </div>
+
+            <div class="card" id="installedAppsCard" style="display:none;">
+              <strong style="color:var(--malli-green);">✅ Mis aplicaciones instaladas</strong>
+              <div id="installedAppsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+            </div>
+
+            <div id="appStoreCatalog" style="display:flex; flex-direction:column; gap:10px;"></div>
+          </section>
+
+          <!-- VISTA 8: CALENDARIO, ALARMAS Y TEMPORIZADOR DE COCINA -->
+          <section class="view" id="view-calendar">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="calendar">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">📅 Calendario y Alarmas</h2>
+
+            <!-- Temporizador rápido para estufa / cocina / siesta -->
+            <div class="card">
+              <strong style="color:var(--malli-navy);">⏰ Avisador rápido (Cocina / Estufa / Despertador)</strong>
+              <div id="activeTimerStatus" style="display:none; font-weight:700; color:var(--malli-teal); padding:8px; background:var(--safe-bg); border-radius:8px;"></div>
+              <div class="voice-chip-row">
+                <button type="button" class="voice-chip" data-timer-min="5">🍲 5 min (Calentar)</button>
+                <button type="button" class="voice-chip" data-timer-min="15">🔥 15 min (Estufa)</button>
+                <button type="button" class="voice-chip" data-timer-min="30">😴 30 min (Descanso)</button>
+              </div>
+            </div>
+
+            <button type="button" class="big-btn" style="background:var(--malli-teal);" id="btnSpeakAgenda">
+              🗣️ Escuchar mis citas y eventos
+            </button>
+
+            <div id="calendarEventsList" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+            <div class="card">
+              <strong style="color:var(--calendar);">+ Anotar un nuevo recordatorio</strong>
+              <form id="addCalendarForm" style="display:flex; flex-direction:column; gap:8px;">
+                <div class="form-field">
+                  <label for="calTitle">¿Qué tienes que hacer?</label>
+                  <div class="input-with-mic">
+                    <input id="calTitle" required placeholder="Ej. Cita con el dentista" />
+                    <button type="button" class="mic-mini-btn" data-dictate="calTitle" title="Dictar evento">🎙️</button>
+                  </div>
+                </div>
+                <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                  <div class="form-field">
+                    <label for="calDay">¿Cuándo?</label>
+                    <select id="calDay">
+                      <option value="Hoy">Hoy</option>
+                      <option value="Mañana" selected>Mañana</option>
+                      <option value="Esta semana">Esta semana</option>
+                    </select>
+                  </div>
+                  <div class="form-field">
+                    <label for="calTime">Hora</label>
+                    <input id="calTime" type="time" value="10:00" required />
+                  </div>
+                </div>
+                <button type="submit" class="big-btn green">💾 Guardar en mi Calendario</button>
+              </form>
+            </div>
+          </section>
+
+          <!-- VISTA 9: LUPA CON LUZ (LEER CAJAS DE MEDICINAS Y PAPELES) -->
+          <section class="view" id="view-magnifier">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="magnifier">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">🔎 Lupa con Luz</h2>
+
+            <div class="card">
+              <p style="margin:0; font-size:0.92em; color:var(--ink-muted);">
+                Acerca tu teléfono a una caja de medicinas o recibo para agrandar las letras pequeñas.
+              </p>
+              <div class="magnifier-viewport" id="magnifierViewport">
+                <video id="magnifierVideo" autoplay playsinline muted style="display:none;"></video>
+                <div class="magnifier-sample" id="magnifierSample">
+                  <div style="font-size:0.75em; font-weight:700;">LOSARTÁN POTÁSICO 50 mg</div>
+                  <div style="font-size:0.65em;">Vía oral · Tomar 1 tableta cada 12 horas después de los alimentos.</div>
+                  <div style="font-size:0.6em; margin-top:4px;">Caducidad: 10/2028 · Lote 4421A</div>
+                </div>
+              </div>
+              <div class="form-field">
+                <label for="magnifierZoom">Tamaño de aumento: <span id="magnifierZoomLabel">1.8x</span></label>
+                <input id="magnifierZoom" type="range" min="1" max="4" step="0.2" value="1.8" />
+              </div>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button type="button" class="big-btn outline" id="btnMagContrast">🌗 Alto Contraste</button>
+                <button type="button" class="big-btn" id="btnMagFreeze">❄️ Congelar</button>
+              </div>
+            </div>
+          </section>
+
+          <!-- VISTA 10: ¿DÓNDE ESTOY? / REGRESAR A CASA -->
+          <section class="view" id="view-location">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="location">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">📍 ¿Dónde estoy?</h2>
+
+            <div class="card" style="text-align:center;">
+              <div style="font-size:2.2rem;">📍</div>
+              <strong style="font-size:1.05em; color:var(--malli-navy);">Tu ubicación actual:</strong>
+              <div id="locationAddressText" style="font-size:1.12em; font-weight:800; line-height:1.4;">
+                Cerca de Parque Central, a 6 cuadras de tu casa
+              </div>
+              <button type="button" class="big-btn green" id="btnSendLocationFamily">
+                📤 Enviar mi ubicación a Hija María
+              </button>
+              <button type="button" class="big-btn" id="btnGuideHome">
+                🏠 Ver cómo regresar a Mi Casa
+              </button>
+              <div id="guideHomeBox" style="display:none; background:var(--safe-bg); color:var(--safe-ink); padding:12px; border-radius:12px; font-weight:700; text-align:left;">
+                🏠 Ruta a Mi Casa: Camina 2 cuadras hacia la farmacia de la esquina y cruza a la derecha. También puedes tocar arriba para que Hija María venga por ti.
+              </div>
+            </div>
+          </section>
+
+          <!-- VISTA 10A: APP INDEPENDIENTE "TOMAR FOTO" (LUZ / ACERCAR / CAMBIAR CÁMARA) -->
+          <section class="view" id="view-camera">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="camera">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">📷 Tomar Foto</h2>
+
+            <div class="card">
+              <div class="camera-viewfinder" id="cameraViewfinder">
+                <video id="cameraLiveVideo" autoplay playsinline muted style="display:none;"></video>
+                <div id="cameraPreviewMount" style="width:100%; height:100%;"></div>
+                <div class="camera-flash-effect" id="cameraFlashOverlay"></div>
+              </div>
+
+              <!-- Controles claros de Luz (Flash) y Cámara frontal/trasera -->
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button type="button" class="big-btn outline" id="btnCameraFlash">
+                  ⚡ Luz (Flash): Automático
+                </button>
+                <button type="button" class="big-btn outline" id="btnCameraFlip">
+                  🔄 Ver hacia adelante
+                </button>
+              </div>
+
+              <!-- Acercar (Zoom) fácil con botones claros -->
+              <div class="form-field">
+                <label>🔍 Acercar imagen: <span id="cameraZoomLabel">Normal (1x)</span></label>
+                <div style="display:grid; grid-template-columns:repeat(3, 1fr); gap:8px;">
+                  <button type="button" class="time-chip selected" data-cam-zoom="1">Normal (1x)</button>
+                  <button type="button" class="time-chip" data-cam-zoom="1.8">Cerca (2x)</button>
+                  <button type="button" class="time-chip" data-cam-zoom="2.6">Muy cerca (3x)</button>
+                </div>
+              </div>
+
+              <!-- Botón gigante de disparador -->
+              <button type="button" class="shutter-btn" id="btnShutterTakePhoto">
+                📸 TOMAR FOTO AHORA
+              </button>
+
+              <button type="button" class="big-btn outline" id="btnGoToPhotosAfterShot" style="display:none;">
+                🖼️ Ver la foto que acabo de tomar
+              </button>
+            </div>
+          </section>
+
+          <!-- VISTA 10B: VER FOTOS (SOLO GALERÍA LIMPIA CON PELLIZCO Y SCROLL) -->
+          <section class="view" id="view-photos">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="photos">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">🖼️ Ver Fotos de mi Familia</h2>
+
+            <div class="gesture-hint-box">
+              <div>🤏 <strong>Pellizca</strong> para hacer más pequeña la foto o <strong>abre tus dedos</strong> para agrandarla.</div>
+              <div style="margin-top:4px;">👇 <strong>Desliza hacia abajo</strong> para ver todas las demás fotos.</div>
+            </div>
+
+            <div id="photosFeedList" style="display:flex; flex-direction:column; gap:14px;"></div>
+          </section>
+
+          <!-- VISTA 10C: CONECTAR BOCINA O AUDÍFONOS (CERO JERGA "BLUETOOTH") -->
+          <section class="view" id="view-speaker">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="speaker">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">🔊 Conectar tu Bocina o Audífonos</h2>
+
+            <div class="card">
+              <div id="audioCurrentStatus" class="shield-banner" style="justify-content:center;">
+                📱 Sonando en: Tu teléfono
+              </div>
+              <p id="speakerScanStatus" style="margin:0; font-size:0.95em; color:var(--ink-muted); line-height:1.45;">
+                Enciende tu bocina o tus audífonos. Toca el nombre abajo para escuchar tu música o llamadas ahí:
+              </p>
+              <button type="button" class="big-btn outline" id="btnRescanAudioDevices">
+                🔎 Buscar aparatos de sonido cercanos
+              </button>
+              <div id="audioDevicesList" style="display:flex; flex-direction:column; gap:10px;"></div>
+            </div>
+          </section>
+
+          <!-- VISTA 11: MÓDULO PARA DOCTORES (DIRECTO EN TELÉFONO + QR REAL ABAJO) -->
+          <section class="view" id="view-doctor">
+            <div class="subview-nav">
+              <button type="button" class="back-btn" data-nav="home">← Volver al Inicio</button>
+              <button type="button" class="help-btn" data-help="doctor">❓ Ayuda</button>
+            </div>
+            <h2 class="view-title">🩺 Mi Doctor y Recetas</h2>
+
+            <div class="card">
+              <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:6px;">
+                <strong>📋 Mis recetas activas</strong>
+                <span class="sync-badge" id="doctorSyncStatus">Respaldada y segura</span>
+              </div>
+              <div id="savedRecipesList" style="display:flex; flex-direction:column; gap:10px;"></div>
+            </div>
+
+            <div class="card">
+              <strong style="font-size:1.05em; color:var(--doctor);">🩺 Para el Doctor: Llenar receta aquí</strong>
+              <p style="margin:0; font-size:0.9em; color:var(--ink-muted);">
+                Si no hay señal en el consultorio, queda guardada en el teléfono y se respalda sola al llegar a casa.
+              </p>
+
+              <form id="localDoctorForm" style="display:flex; flex-direction:column; gap:10px;">
+                <div class="form-field">
+                  <label for="docName">Nombre del Doctor</label>
+                  <input id="docName" required value="Dra. María López" />
+                </div>
+                <div class="form-field">
+                  <label for="docLicense">Número de Colegiado</label>
+                  <input id="docLicense" required value="MED-12345" />
+                </div>
+                <div class="form-field">
+                  <label for="docBlood">Tipo de Sangre</label>
+                  <input id="docBlood" value="O+" />
+                </div>
+                <div class="form-field">
+                  <label for="docAllergies">Alergias (separadas por coma)</label>
+                  <input id="docAllergies" value="Penicilina" />
+                </div>
+                <div class="form-field">
+                  <label for="docDiet">Reglas de dieta (separadas por coma)</label>
+                  <input id="docDiet" value="Bajo en sodio, Sin azúcares añadidos" />
+                </div>
+                <div class="form-field">
+                  <label for="docTriggers">Signos de alarma (separados por coma)</label>
+                  <input id="docTriggers" value="Dolor de pecho, Falta de aire, Caída" />
+                </div>
+
+                <div style="display:flex; justify-content:space-between; align-items:center; margin-top:4px;">
+                  <strong>💊 Medicamentos prescritos</strong>
+                  <button type="button" class="time-chip" id="btnAddMedRow">+ Agregar otro</button>
+                </div>
+                <div id="doctorMedEntries" style="display:flex; flex-direction:column; gap:10px;"></div>
+
+                <button type="submit" class="big-btn green">💾 Guardar Receta en el Teléfono</button>
+              </form>
+
+              <div class="qr-alt-box">
+                <div style="font-size:0.95em; font-weight:800; color:var(--malli-navy);">
+                  ¿No puedes llenarlo aquí ahora?
+                </div>
+                <button type="button" class="big-btn outline" id="btnToggleDoctorQr">
+                  📷 Presiona acá para el QR y llénalo tú mismo
+                </button>
+                <div id="doctorQrContainer" style="display:none;">
+                  <div class="qr-svg-wrap" id="qrSvgMount"></div>
+                  <div style="font-size:0.95em; font-weight:800; color:var(--malli-navy); margin-top:8px;">
+                    Código temporal: <span id="qrSessionCode">---</span>
+                  </div>
+                  <div id="qrTargetUrl" style="font-size:0.82em; color:var(--ink-muted); word-break:break-all; margin-top:4px;"></div>
+                  <div style="font-size:0.86em; color:var(--ink-muted); margin-top:4px;">
+                    Escanea este código desde tu celular o computadora (válido 30 min).
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- VISTA 12: EMERGENCIA SOS + FICHA MÉDICA DE EMERGENCIA -->
+          <section class="view" id="view-sos">
+            <button type="button" class="back-btn" id="btnCancelSosTop">← Cancelar y Volver al Inicio</button>
+            <div class="card" style="background:var(--danger-bg); border-color:#c62828; text-align:center;">
+              <h2 style="margin:0; color:#b71c1c; font-size:1.35em;">🆘 PEDIDO DE AYUDA ACTIVO</h2>
+              <p id="sosCountdownText" style="margin:0; font-size:1.08em; font-weight:800; color:#7f1d1d;">
+                Avisando a Hija María y a emergencias en 12 segundos...
+              </p>
+              <button type="button" class="big-btn green" id="btnCancelSos">✅ Estoy bien (CANCELAR)</button>
+            </div>
+
+            <div class="card">
+              <strong style="color:var(--malli-navy); font-size:1.05em;">🪪 Ficha Médica de Emergencia</strong>
+              <div id="iceCardContent" style="font-size:0.98em; line-height:1.55;"></div>
+            </div>
+          </section>
+
+          <!-- VISTA 13: MODO FAMILIAR (PROTEGIDO CON PIN SEPARADO) -->
+          <section class="view" id="view-family">
+            <button type="button" class="back-btn" data-nav="home">← Salir del Modo Familiar</button>
+            <h2 class="view-title">🔒 Ajustes de Familia</h2>
+
+            <div class="card">
+              <strong>👁️ Accesibilidad Visual y Auditiva</strong>
+              <div class="form-field">
+                <label for="cfgFontSize">Tamaño de letra</label>
+                <select id="cfgFontSize">
+                  <option value="normal">Grande (Recomendado)</option>
+                  <option value="xl">Extra Grande</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="cfgTheme">Contraste / Tema</label>
+                <select id="cfgTheme">
+                  <option value="default">Claro Estándar</option>
+                  <option value="high-contrast">Alto Contraste Máximo</option>
+                  <option value="night">Modo Noche (Sin deslumbrar)</option>
+                </select>
+              </div>
+              <div class="form-field">
+                <label for="cfgVoiceRate">Velocidad de voz</label>
+                <select id="cfgVoiceRate">
+                  <option value="0.85">Lenta y muy clara</option>
+                  <option value="0.95">Normal pausada</option>
+                </select>
+              </div>
+              <label style="display:flex; align-items:center; gap:8px; font-weight:700;">
+                <input type="checkbox" id="cfgSimMode" checked />
+                Modo prueba para emergencias (no marca al 911 real)
+              </label>
+            </div>
+
+            <div class="card">
+              <strong>👨‍👩‍👧 Agregar Contacto Familiar</strong>
+              <div class="form-field">
+                <label for="newContactName">Nombre</label>
+                <input id="newContactName" placeholder="Ej. Nieta Sofía" />
+              </div>
+              <div class="form-field">
+                <label for="newContactRole">Parentesco</label>
+                <input id="newContactRole" placeholder="Ej. Familia" />
+              </div>
+              <button type="button" class="big-btn green" id="btnAddFamilyContact">+ Guardar Contacto</button>
+            </div>
+
+            <div class="card">
+              <strong>📊 Exportar Datos de Prueba (Anónimos)</strong>
+              <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+                <button type="button" class="big-btn outline" id="btnExportJsonInApp">Descargar JSON</button>
+                <button type="button" class="big-btn outline" id="btnExportCsvInApp">Descargar CSV</button>
+              </div>
+            </div>
+          </section>
+
+        </main>
+
+        <!-- Barra inferior fija limpia: Solo Hablar ("Di Malli") + Ayuda SOS -->
+        <footer class="bottom-dock" id="bottomDock" style="display:none;">
+          <button type="button" class="dock-btn dock-voice" id="btnDockVoice">🎙️ Di "Malli"</button>
+          <button type="button" class="dock-btn dock-sos" id="btnOpenSos">🆘 AYUDA</button>
+        </footer>
+
+        <!-- MODAL 1: COMANDOS POR VOZ ("DI MALLI") -->
+        <div class="overlay-modal bottom-sheet" id="voiceModal">
+          <div class="voice-sheet">
+            <div style="display:flex; justify-content:space-between; align-items:center;">
+              <strong style="font-size:1.12em; color:var(--malli-navy);">🎙️ MALLI te escucha</strong>
+              <button type="button" class="demo-btn" id="btnCloseVoice">Cerrar</button>
+            </div>
+            <p style="margin:0; font-size:0.92em; color:var(--ink-muted);">
+              Solo di <strong>"Malli..."</strong> seguido de lo que necesites, en cualquier pantalla:
+            </p>
+            <div style="display:flex; gap:8px;">
+              <input id="voiceTextInput" placeholder='Ej. "Malli pon altavoz no escucho"...' style="flex:1; padding:10px; border:2px solid #cbd5e1; border-radius:10px; font-size:0.96em;" />
+              <button type="button" class="demo-btn primary" id="btnRunVoiceText">Enviar</button>
+            </div>
+            <button type="button" class="big-btn green" id="btnToggleHandsFreeMic">
+              🎙️ Activar escucha continua ("Di Malli")
+            </button>
+            <div class="voice-chip-row">
+              <button type="button" class="voice-chip" data-voice="malli pon altavoz no escucho">📢 Altavoz + Volumen</button>
+              <button type="button" class="voice-chip" data-voice="malli más brillo">☀️ Más brillo</button>
+              <button type="button" class="voice-chip" data-voice="malli prende la linterna">🔦 Linterna</button>
+              <button type="button" class="voice-chip" data-voice="malli busca en youtube música de Rocío Dúrcal">🎵 YouTube</button>
+              <button type="button" class="voice-chip" data-voice="malli busca en google recetas saludables">🔍 Google</button>
+              <button type="button" class="voice-chip" data-voice="malli qué tengo en mi calendario">📅 Calendario</button>
+              <button type="button" class="voice-chip" data-voice="malli abre mis contraseñas">🔑 Contraseñas</button>
+              <button type="button" class="voice-chip" data-voice="malli qué medicina me toca">💊 Medicina</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODAL 2: RECORDATORIO DE MEDICINA -->
+        <div class="overlay-modal" id="medReminderModal">
+          <div class="modal-card" style="border-color:var(--malli-green);">
+            <div style="font-size:2.4rem;">💊</div>
+            <h2 style="margin:0; color:var(--malli-navy); font-size:1.3em;">Es hora de tu medicina</h2>
+            <div id="medReminderName" style="font-size:1.25em; font-weight:800; color:var(--ink);">Losartán 50 mg</div>
+            <div id="medReminderNotes" style="font-size:0.98em; color:var(--ink-muted);">Tomar después de comer</div>
+            <div id="medReminderSeal" class="sync-badge" style="margin:0 auto;">Receta de tu doctor</div>
+            <button type="button" class="big-btn green" id="btnMedTaken">✅ Ya me la tomé</button>
+            <button type="button" class="big-btn outline" id="btnMedSnooze">⏰ Recordar en 10 minutos</button>
+          </div>
+        </div>
+
+        <!-- MODAL 3: OFERTA AUTOMÁTICA PARA GUARDAR CONTRASEÑA CREADA EN GOOGLE -->
+        <div class="overlay-modal" id="savePassOfferModal">
+          <div class="modal-card" style="border-color:var(--passwords);">
+            <div style="font-size:2.2rem;">🔑</div>
+            <h2 style="margin:0; color:var(--passwords); font-size:1.22em;">¿Guardar esta contraseña?</h2>
+            <p id="savePassOfferDesc" style="margin:0; font-size:0.98em; line-height:1.45; color:var(--ink);"></p>
+            <button type="button" class="big-btn green" id="btnAcceptSavePass">✅ Sí, guardarla en "Contraseñas"</button>
+            <button type="button" class="big-btn outline" id="btnDeclineSavePass">No guardar</button>
+          </div>
+        </div>
+
+        <!-- MODAL 4: LLAMADA ENTRANTE DESCONOCIDA -->
+        <div class="overlay-modal" id="incomingCallModal">
+          <div class="modal-card" style="background:var(--warn-bg); border-color:#d97706;">
+            <span class="risk-tag medium" style="margin:0 auto;">⚠️ NÚMERO DESCONOCIDO</span>
+            <h2 id="incomingCallerNumber" style="margin:0; font-size:1.3em; color:var(--warn-ink);">+502 2219-8840</h2>
+            <p style="margin:0; font-weight:700; color:var(--warn-ink); line-height:1.4;">
+              Este número no es de tu familia. Ten cuidado: nunca des códigos, contraseñas ni datos bancarios por llamada.
+            </p>
+            <button type="button" class="big-btn red" id="btnRejectSpamCall">🔴 Rechazar llamada</button>
+            <button type="button" class="big-btn green" id="btnAnswerSpamSpeaker">📢 Contestar en altavoz</button>
+          </div>
+        </div>
+
+        <!-- MODAL 5: PIN MODO FAMILIAR -->
+        <div class="overlay-modal" id="pinModal">
+          <div class="modal-card">
+            <h2 style="margin:0; color:var(--malli-navy); font-size:1.2em;">🔒 Ajustes de Familia</h2>
+            <p style="margin:0; font-size:0.92em; color:var(--ink-muted);">
+              Clave del familiar (por defecto: <strong>1234</strong>).
+            </p>
+            <input id="pinInput" type="password" inputmode="numeric" maxlength="4" placeholder="1234" style="padding:12px; text-align:center; font-size:1.3em; letter-spacing:0.3em; border:2px solid var(--border); border-radius:10px;" />
+            <div id="pinError" style="color:#b71c1c; font-weight:700; font-size:0.9em; display:none;">Clave incorrecta.</div>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <button type="button" class="big-btn outline" id="btnCancelPin">Cancelar</button>
+              <button type="button" class="big-btn green" id="btnSubmitPin">Entrar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODAL 6: CONFIRMACIÓN SEGURA -->
+        <div class="overlay-modal" id="confirmModal">
+          <div class="modal-card">
+            <h2 id="confirmTitle" style="margin:0; color:var(--malli-navy); font-size:1.2em;">¿Estás seguro?</h2>
+            <p id="confirmBody" style="margin:0; color:var(--ink-muted); font-size:0.98em;"></p>
+            <div style="display:grid; grid-template-columns:1fr 1fr; gap:8px;">
+              <button type="button" class="big-btn outline" id="btnConfirmNo">No, volver</button>
+              <button type="button" class="big-btn red" id="btnConfirmYes">Sí, confirmar</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- MODAL 7: LLAMADA ENTRANTE DE FAMILIAR CON FOTO GRANDE (1 SOLO TOQUE, SIN DESLIZAR) -->
+        <div class="overlay-modal" id="familyIncomingCallModal">
+          <div class="modal-card" style="border-color:var(--malli-green); background:var(--safe-bg);">
+            <span class="risk-tag safe" style="margin:0 auto;">📞 LLAMADA DE TU FAMILIA</span>
+            <div class="incoming-photo-lg" id="familyIncomingPhoto"></div>
+            <h2 id="familyIncomingName" style="margin:0; font-size:1.38em; color:var(--ink);">Te llama Hija María</h2>
+            <p style="margin:0; font-size:0.96em; font-weight:700; color:var(--safe-ink);">
+              No necesitas deslizar nada. Solo toca el botón verde grande para contestar:
+            </p>
+            <button type="button" class="big-btn green" id="btnAnswerFamilyCall" style="min-height:66px; font-size:1.15em;">
+              🟢 CONTESTAR (Toca aquí)
+            </button>
+            <button type="button" class="big-btn red" id="btnDeclineFamilyCall" style="margin-top:6px;">
+              🔴 NO CONTESTAR
+            </button>
+          </div>
+        </div>
+
+        <!-- MODAL 8: PROTECTOR ANTI-PUBLICACIÓN ACCIDENTAL (HISTORIAS / ESTADOS) -->
+        <div class="overlay-modal" id="storyGuardModal">
+          <div class="modal-card" style="border-color:#dc2626; background:var(--warn-bg);">
+            <span class="risk-tag high" style="margin:0 auto;">✋ ESPERA UN MOMENTO</span>
+            <h2 id="storyGuardAppTitle" style="margin:0; font-size:1.22em; color:#7f1d1d;">¿Seguro que quieres subir esta foto?</h2>
+            <div class="story-preview-thumb" id="storyPreviewMount"></div>
+            <p id="storyGuardDesc" style="margin:0; font-size:0.98em; font-weight:700; color:#78350f; line-height:1.45;">
+              Esta foto se subirá a tus Historias / Estados y la verán TODOS tus contactos y familiares.
+            </p>
+            <button type="button" class="big-btn green" id="btnCancelStoryUpload" style="min-height:62px;">
+              ❌ No, me equivoqué (Cancelar)
+            </button>
+            <button type="button" class="big-btn outline" id="btnConfirmStoryUpload">
+              ✅ Sí, estoy seguro, publicarla
+            </button>
+          </div>
+        </div>
+
+        <!-- MODAL 9: COMPARTIR FOTO POR WHATSAPP O MESSENGER (CON LISTA DE CONTACTOS) -->
+        <div class="overlay-modal" id="photoShareModal">
+          <div class="modal-card" style="border-color:var(--malli-navy);">
+            <h2 id="photoShareTitle" style="margin:0; font-size:1.18em; color:var(--malli-navy);">
+              📤 ¿Quieres compartir esta foto por WhatsApp o Messenger?
+            </h2>
+
+            <!-- Paso 1: Elegir app -->
+            <div id="photoShareChooseApp" style="display:flex; flex-direction:column; gap:10px;">
+              <p style="margin:0; font-size:0.94em; color:var(--ink-muted);">
+                Elige por dónde deseas enviársela a un familiar o amigo:
+              </p>
+              <button type="button" class="big-btn green" id="btnShareViaWhatsApp">
+                💬 Enviar por WhatsApp
+              </button>
+              <button type="button" class="big-btn" id="btnShareViaMessenger">
+                ✉️ Enviar por Messenger
+              </button>
+            </div>
+
+            <!-- Paso 2: Lista de contactos de WhatsApp o Messenger -->
+            <div id="photoShareContactPicker" style="display:none; flex-direction:column; gap:10px;">
+              <p id="photoSharePickerHint" style="margin:0; font-size:0.94em; color:var(--ink-muted);">
+                Toca a la persona a quien quieres enviarle la foto:
+              </p>
+              <div id="photoShareContactsList" style="display:flex; flex-direction:column; gap:8px;"></div>
+              <button type="button" class="big-btn outline" id="btnBackShareChooseApp">← Elegir otra aplicación</button>
+            </div>
+
+            <button type="button" class="big-btn outline" id="btnClosePhotoShare">Cancelar</button>
+          </div>
+        </div>
+
+        <!-- MODAL 10: RECUPERADOR DE WI-FI APAGADO POR ERROR -->
+        <div class="overlay-modal" id="wifiRecoveryModal">
+          <div class="modal-card" style="border-color:#d97706; background:var(--warn-bg);">
+            <div style="font-size:2.3rem;">📶</div>
+            <h2 style="margin:0; font-size:1.25em; color:#78350f;">Se apagó tu internet sin querer</h2>
+            <p style="margin:0; font-size:0.98em; font-weight:600; color:#78350f; line-height:1.45;">
+              No te preocupes, tu teléfono está bien. Toca el botón verde de abajo para volver a encender tu internet.
+            </p>
+            <button type="button" class="big-btn green" id="btnRestoreWifiNow" style="min-height:62px;">
+              📶 Volver a encender mi internet
+            </button>
+            <button type="button" class="big-btn outline" id="btnDismissWifiModal">Ahora no</button>
+          </div>
+        </div>
+
+        <!-- MODAL 11: CONECTAR A INTERNET DE OTRA CASA (WI-FI SEGURO SIN MENÚS PELIGROSOS) -->
+        <div class="overlay-modal" id="wifiConnectModal">
+          <div class="modal-card" style="border-color:var(--malli-navy);">
+            <h2 style="margin:0; font-size:1.2em; color:var(--malli-navy);">📶 Conectar a Internet (Wi-Fi)</h2>
+            <div id="wifiCurrentStatus" class="shield-banner" style="font-size:0.9em; justify-content:center;">
+              Conectado a: Internet de Mi Casa
+            </div>
+            <button type="button" class="big-btn outline" id="btnToggleMobileData" style="min-height:46px; padding:10px; font-size:0.94em;">
+              📱 Usar internet de mi línea (Datos móviles en la calle)
+            </button>
+            <p style="margin:0; font-size:0.92em; color:var(--ink-muted);">
+              Si estás de visita en otra casa, toca el nombre de su internet para que te ayuden a poner la clave:
+            </p>
+            <div id="wifiNetworksList" style="display:flex; flex-direction:column; gap:8px;"></div>
+
+            <form id="wifiPasswordForm" style="display:none; flex-direction:column; gap:8px; border-top:1.5px solid var(--border); padding-top:10px;">
+              <strong id="wifiSelectedTitle" style="color:var(--malli-navy);">Clave de la red</strong>
+              <input id="wifiPassInput" type="text" placeholder="Escribe aquí la clave del internet" required style="padding:12px; font-size:1.05em; border:1.5px solid var(--border); border-radius:10px;" />
+              <button type="submit" class="big-btn green">✅ Conectar ahora</button>
+            </form>
+
+            <button type="button" class="big-btn outline" id="btnCloseWifiConnect">Cerrar</button>
+          </div>
+        </div>
+
+      </div>
+    </div>
+
+    <!-- ==================== PANEL LATERAL DE DEMOSTRACIÓN Y PRUEBAS CONESCAPAN ==================== -->
+    <aside class="demo-panel">
+      <div class="demo-header">
+        <h1>Panel de Pruebas — Launcher MALLI (v3.0)</h1>
+        <p>
+          Simulador HTML actualizado: permiso único persistente, optimización silenciosa automática, cero jerga técnica,
+          wake-word <strong>"Malli"</strong> incluso en llamadas, aprendizaje de hábitos, Google Seguro, Bóveda de Contraseñas,
+          Tienda verificada, Calendario, Lupa y Ubicación.
+        </p>
+      </div>
+
+      <div class="demo-section">
+        <h2>1. Pruebas Nuevas v3.0 (1 clic)</h2>
+        <div class="demo-btn-grid">
+          <button type="button" class="demo-btn primary" id="btnDemoInCallWake">📞 En llamada: "Malli pon altavoz no escucho"</button>
+          <button type="button" class="demo-btn primary" data-voice="malli busca en youtube canciones de Rocío Dúrcal">🎵 "Malli busca en YouTube Rocío Dúrcal"</button>
+          <button type="button" class="demo-btn warn" id="btnDemoGoogleTest">🔍 Google: Sitio seguro vs. Sitio trampa</button>
+          <button type="button" class="demo-btn green" id="btnDemoWebSavePass">🔑 Registro web → Guardar contraseña</button>
+          <button type="button" class="demo-btn danger" id="btnDemoFakeApp">📦 Intentar bajar app falsa en Tienda</button>
+          <button type="button" class="demo-btn warn" id="btnDemoHabit3Days">🧠 Simular hábito (3 días sin llamar)</button>
+          <button type="button" class="demo-btn warn" id="btnDemoAccidentalMute">🔇 Simular bajar volumen a silencio</button>
+          <button type="button" class="demo-btn danger" id="btnDemoStoryGuard">📸 Intentar subir historia accidental</button>
+          <button type="button" class="demo-btn warn" id="btnDemoWeakWifi">📶 Internet débil ("Reconectando...")</button>
+          <button type="button" class="demo-btn warn" id="btnDemoWifiOffAccident">⚠️ Wi-Fi apagado por error</button>
+          <button type="button" class="demo-btn green" id="btnDemoFamilyIncomingCall">📞 Llamada entrante con foto (María)</button>
+          <button type="button" class="demo-btn primary" id="btnDemoOpenPhotos">🖼️ Abrir app Ver Fotos</button>
+        </div>
+      </div>
+
+      <div class="demo-section">
+        <h2>2. Red, Recetas del Doctor y Medicinas</h2>
+        <div class="demo-btn-grid">
+          <button type="button" class="demo-btn warn" id="btnSimOffline">📵 Sin Internet (En clínica)</button>
+          <button type="button" class="demo-btn primary" id="btnSimOnline">📶 Llegar a casa (Wi-Fi + Sync)</button>
+          <button type="button" class="demo-btn green" id="btnSimMedAlarm">⏰ Simular hora de medicina</button>
+        </div>
+      </div>
+
+      <div class="demo-section">
+        <h2>3. Amenazas, Estafas y Cuidado Diario</h2>
+        <div class="demo-btn-grid">
+          <button type="button" class="demo-btn danger" id="btnSimDnsAd">🛡️ Anuncio falso (DNS)</button>
+          <button type="button" class="demo-btn danger" id="btnSimScamMsg">⚠️ Estafa código WhatsApp</button>
+          <button type="button" class="demo-btn warn" id="btnSimSpamCall">📞 Llamada desconocida (Spam)</button>
+          <button type="button" class="demo-btn warn" id="btnSimLowBattery">🪫 Simular batería baja (12%)</button>
+        </div>
+      </div>
+
+      <div class="demo-section">
+        <h2>4. Flujos y Telemetría IEEE / CONESCAPAN</h2>
+        <div class="demo-btn-grid">
+          <button type="button" class="demo-btn" id="btnReplayOnboarding">🔄 Reiniciar bienvenida (Demo)</button>
+          <button type="button" class="demo-btn" id="btnOpenFamilyPinDemo">🔒 Ajustes de Familia (PIN)</button>
+          <button type="button" class="demo-btn" id="btnToggleTts">🗣️ Voz hablada: ACTIVADA</button>
+          <button type="button" class="demo-btn primary" id="btnExportJson">📥 Exportar JSON</button>
+          <button type="button" class="demo-btn primary" id="btnExportCsv">📥 Exportar CSV</button>
+        </div>
+      </div>
+
+      <div class="demo-section">
+        <h2>Bitácora técnica (Exclusiva para evaluación IEEE)</h2>
+        <div class="tech-log" id="techLog"></div>
+      </div>
+    </aside>
+  </div>
+
+  <script src="crypto_vault.js"></script>
+  <script src="qr_generator.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
