@@ -22,6 +22,7 @@ object MalliRingtonePlayer {
     const val TONE_CLASSIC_BELL = "classic_bell"
     const val TONE_MARIMBA_WARM = "marimba_warm"
     const val TONE_CLEAR_CHIMES = "clear_chimes"
+    const val TONE_ALERT_CHIME = "alert_chime"
 
     data class RingtoneOption(
         val id: String,
@@ -64,14 +65,24 @@ object MalliRingtonePlayer {
     fun startRinging(context: Context, ringtoneId: String) {
         stop()
         RingtoneGuardian.ensureAudibleRingtone(context)
-        startPlaybackThread(ringtoneId, loop = true)
+        startPlaybackThread(ringtoneId, loop = true, usage = AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+    }
+
+    /**
+     * Inicia el tono especial de medicina, alarma, temporizador o recordatorio.
+     * Usa USAGE_ALARM para sonar claro y se detiene al instante al levantar el teléfono.
+     */
+    fun startAlertChime(context: Context) {
+        stop()
+        RingtoneGuardian.ensureAudibleRingtone(context)
+        startPlaybackThread(TONE_ALERT_CHIME, loop = true, usage = AudioAttributes.USAGE_ALARM)
     }
 
     /** Reproduce una muestra completa (1 ciclo ~1.6 s) para que el usuario elija su favorito. */
     fun previewOnce(context: Context, ringtoneId: String) {
         stop()
         RingtoneGuardian.ensureAudibleRingtone(context)
-        startPlaybackThread(ringtoneId, loop = false)
+        startPlaybackThread(ringtoneId, loop = false, usage = AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
     }
 
     fun stop() {
@@ -88,13 +99,13 @@ object MalliRingtonePlayer {
         playThread = null
     }
 
-    private fun startPlaybackThread(ringtoneId: String, loop: Boolean) {
+    private fun startPlaybackThread(ringtoneId: String, loop: Boolean, usage: Int) {
         val samples = generatePcmSamples(ringtoneId)
         isPlaying.set(true)
         playThread = Thread({
             try {
                 val attrs = AudioAttributes.Builder()
-                    .setUsage(AudioAttributes.USAGE_NOTIFICATION_RINGTONE)
+                    .setUsage(usage)
                     .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
                     .build()
                 val fmt = AudioFormat.Builder()
@@ -144,8 +155,26 @@ object MalliRingtonePlayer {
         return when (ringtoneId) {
             TONE_MARIMBA_WARM -> buildMarimbaMelody()
             TONE_CLEAR_CHIMES -> buildClearChimes()
+            TONE_ALERT_CHIME -> buildGentleAlertChime()
             else -> buildClassicBell()
         }
+    }
+
+    /** Tono dedicado para Pastillas, Alarmas, Temporizadores y Recordatorios (distinto al de llamadas). */
+    private fun buildGentleAlertChime(): ShortArray {
+        val total = (SAMPLE_RATE * 2.20).toInt()
+        val buf = DoubleArray(total)
+        val notes = listOf(
+            Triple(0.00, 0.30, 587.33),  // Re5
+            Triple(0.24, 0.30, 739.99),  // Fa#5
+            Triple(0.48, 0.35, 880.00),  // La5
+            Triple(0.86, 0.30, 587.33),  // Re5
+            Triple(1.10, 0.45, 1174.66)  // Re6
+        )
+        for ((start, dur, freq) in notes) {
+            addHarmonicNote(buf, start, dur, freq, decay = 5.5, gain = 0.80, secondHarm = 0.30)
+        }
+        return toShortPcm(buf)
     }
 
     private fun buildClassicBell(): ShortArray {

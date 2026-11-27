@@ -916,14 +916,18 @@
           </div>
         </div>
 
-        <!-- MODAL 2: RECORDATORIO DE MEDICINA -->
+        <!-- MODAL 2: ALERTA PERSISTENTE (MEDICINA, ALARMA, TEMPORIZADOR, RECORDATORIO) -->
         <div class="overlay-modal" id="medReminderModal">
           <div class="modal-card" style="border-color:var(--malli-green);">
-            <div style="font-size:2.4rem;">💊</div>
-            <h2 style="margin:0; color:var(--malli-navy); font-size:1.3em;">Es hora de tu medicina</h2>
+            <div id="medLiftStatusBanner" class="shield-banner" style="background:#fbf4e4; color:#6e420b; border-color:#d9a74a; width:100%; text-align:center;">
+              🔔 Sonando… Levanta el teléfono para apagar el sonido y escuchar qué es.
+            </div>
+            <div id="medReminderIcon" style="font-size:2.4rem;">💊</div>
+            <h2 id="medReminderHeading" style="margin:0; color:var(--malli-navy); font-size:1.3em;">Es hora de tu medicina</h2>
             <div id="medReminderName" style="font-size:1.25em; font-weight:800; color:var(--ink);">Losartán 50 mg</div>
             <div id="medReminderNotes" style="font-size:0.98em; color:var(--ink-muted);">Tomar después de comer</div>
             <div id="medReminderSeal" class="sync-badge" style="margin:0 auto;">Receta de tu doctor</div>
+            <button type="button" class="big-btn blue" id="btnSimulateLiftPhone">✋ Levantar teléfono (silenciar y escuchar)</button>
             <button type="button" class="big-btn green" id="btnMedTaken">✅ Ya me la tomé</button>
             <button type="button" class="big-btn outline" id="btnMedSnooze">⏰ Recordar en 10 minutos</button>
           </div>

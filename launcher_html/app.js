@@ -818,6 +818,55 @@
     }
   }
 
+  let alertChimeIntervalId = null;
+  let activeAlertSpokenText = "";
+  let activeAlertRinging = false;
+
+  function playAlertChimeCycle() {
+    const ctx = ensureRingtoneAudioCtx();
+    if (!ctx) return;
+    const vol = Math.max(0.2, Math.min(0.42, (state.volume / 100) * 0.42));
+    [
+      [587.33, 0.0, 0.3],
+      [739.99, 0.24, 0.3],
+      [880.0, 0.48, 0.35],
+      [587.33, 0.86, 0.3],
+      [1174.66, 1.1, 0.45],
+    ].forEach(([f, s, d]) => playRingtoneNote(ctx, f, s, d, vol, "sine", 0.3));
+  }
+
+  function startAlertChimeLoop() {
+    stopAlertChimeLoop();
+    ensureAudibleRingtone();
+    activeAlertRinging = true;
+    playAlertChimeCycle();
+    alertChimeIntervalId = setInterval(playAlertChimeCycle, 2200);
+  }
+
+  function stopAlertChimeLoop() {
+    activeAlertRinging = false;
+    if (alertChimeIntervalId) {
+      clearInterval(alertChimeIntervalId);
+      alertChimeIntervalId = null;
+    }
+  }
+
+  function handleAlertPhoneLifted() {
+    if (!activeAlertRinging) return;
+    stopAlertChimeLoop();
+    const banner = document.getElementById("medLiftStatusBanner");
+    if (banner) {
+      banner.textContent = "✋ Teléfono levantado: sonido silenciado. El mensaje sigue en tu pantalla.";
+      banner.style.background = "#ebf6f1";
+      banner.style.color = "#134d3b";
+      banner.style.borderColor = "#8bc7ae";
+    }
+    const liftBtn = document.getElementById("btnSimulateLiftPhone");
+    if (liftBtn) liftBtn.textContent = "🔊 Repetir en voz alta";
+    speak(`Ya levantaste tu teléfono. ${activeAlertSpokenText}`);
+    addTechLog("[LiftToSilence] Teléfono levantado: tono silenciado, mensaje fijo en pantalla y anuncio hablado ejecutado.");
+  }
+
   function updateDeviceMeters() {
     const darkness = Math.max(0, Math.min(0.62, (100 - state.brightness) / 115));
     document.getElementById("brightnessOverlay").style.opacity = darkness.toFixed(2);
@@ -2429,17 +2478,41 @@
 
     const med = latest.medications[0];
     state.activeReminderMed = { record: latest, med };
+    const hora = (med.schedule_24h && med.schedule_24h[0]) || "08:00";
+    openPersistentHtmlAlert({
+      icon: "💊",
+      heading: "Es hora de tu medicina",
+      name: `${med.name} — ${med.dose}`,
+      notes: `${med.instructions || "Según indicación de tu doctor"} · Horario: ${med.schedule_24h.join(" / ")}`,
+      seal: `Receta de ${latest.validated_by.doctor_name}`,
+      confirmLabel: "✅ Ya me la tomé",
+      spoken: `Toca tu pastilla ${med.name}, ${med.dose}, de las ${hora}. ${med.instructions || ""}`,
+    });
+    addTechLog(`Alarma de medicina activada con tono + detección de levantamiento: ${med.name} ${med.dose}.`);
+  }
+
+  function openPersistentHtmlAlert(cfg) {
+    ensureHomeUnlocked();
+    activeAlertSpokenText = cfg.spoken || cfg.name;
     document.getElementById("phoneScreen").classList.add("emergency-bright");
-    document.getElementById("medReminderName").textContent = `${med.name} — ${med.dose}`;
-    document.getElementById("medReminderNotes").textContent =
-      `${med.instructions || "Según indicación de tu doctor"} · Horario: ${med.schedule_24h.join(" / ")}`;
-    document.getElementById("medReminderSeal").textContent = `Receta de ${latest.validated_by.doctor_name}`;
+    document.getElementById("medReminderIcon").textContent = cfg.icon || "⏰";
+    document.getElementById("medReminderHeading").textContent = cfg.heading || "Aviso importante";
+    document.getElementById("medReminderName").textContent = cfg.name || "";
+    document.getElementById("medReminderNotes").textContent = cfg.notes || "";
+    document.getElementById("medReminderSeal").textContent = cfg.seal || "Aviso de MALLI";
+    document.getElementById("btnMedTaken").textContent = cfg.confirmLabel || "✅ Entendido";
+    const banner = document.getElementById("medLiftStatusBanner");
+    banner.textContent = "🔔 Sonando… Levanta el teléfono para apagar el sonido y escuchar qué es.";
+    banner.style.background = "#fbf4e4";
+    banner.style.color = "#6e420b";
+    banner.style.borderColor = "#d9a74a";
+    document.getElementById("btnSimulateLiftPhone").textContent = "✋ Levantar teléfono (silenciar y escuchar)";
     document.getElementById("medReminderModal").classList.add("open");
-    addTechLog(`Alarma de medicina activada: ${med.name} ${med.dose}.`);
-    speak(`Es hora de tomar tu medicina: ${med.name} de ${med.dose}. ${med.instructions || ""}`);
+    startAlertChimeLoop();
   }
 
   function closeMedicationReminder() {
+    stopAlertChimeLoop();
     document.getElementById("medReminderModal").classList.remove("open");
     if (state.currentView !== "sos") document.getElementById("phoneScreen").classList.remove("emergency-bright");
     state.activeReminderMed = null;
@@ -2965,7 +3038,25 @@
       addTechLog(`QR real ISO/IEC 18004 (v${version}) generado: ${qrUrl}`);
     });
 
-    // Recordatorio Medicina
+    // Recordatorio Medicina / Alarma / Temporizador (Levantar para silenciar)
+    document.getElementById("btnSimulateLiftPhone").addEventListener("click", () => {
+      if (activeAlertRinging) {
+        handleAlertPhoneLifted();
+      } else if (activeAlertSpokenText) {
+        speak(activeAlertSpokenText);
+      }
+    });
+    if (typeof window.addEventListener === "function") {
+      window.addEventListener("devicemotion", (ev) => {
+        if (!activeAlertRinging) return;
+        const acc = ev.accelerationIncludingGravity;
+        if (!acc) return;
+        const mag = Math.hypot(acc.x || 0, acc.y || 0, acc.z || 0);
+        if (Math.abs(mag - 9.81) > 2.1) {
+          handleAlertPhoneLifted();
+        }
+      });
+    }
     document.getElementById("btnMedTaken").addEventListener("click", () => {
       if (state.activeReminderMed) {
         const key = state.activeReminderMed.med.med_id;
@@ -3339,8 +3430,15 @@
       speak(`Listo, puse tu avisador de ${mins} minutos. Yo te aviso con voz fuerte.`);
       state.kitchenTimerTimeout = setTimeout(() => {
         statusBox.textContent = `🔔 ¡Tiempo cumplido! Revisa tu cocina o pendiente (${mins} min).`;
-        showPhoneToast("🔔 ¡Tiempo cumplido! Revisa lo que dejaste pendiente.");
-        speak("¡Atención! Ya pasó el tiempo que me pediste. Por favor revisa tu estufa o lo que tenías pendiente.");
+        openPersistentHtmlAlert({
+          icon: "⏱️",
+          heading: "Tiempo cumplido",
+          name: `Aviso de ${mins} minutos`,
+          notes: "Por favor revisa tu cocina, estufa o actividad pendiente.",
+          seal: "Temporizador de MALLI",
+          confirmLabel: "✅ Entendido",
+          spoken: `Se cumplió tu aviso de ${mins} minutos. Por favor revisa tu cocina o lo que tenías pendiente.`,
+        });
       }, 8000);
     };
     document.querySelectorAll("[data-timer-min]").forEach((btn) => {

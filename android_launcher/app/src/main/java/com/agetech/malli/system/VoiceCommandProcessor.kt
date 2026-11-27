@@ -27,6 +27,9 @@ object VoiceCommandProcessor {
         data object OpenCalendar : CommandAction()
         data class AddCalendarEvent(val title: String, val dayGroup: String) : CommandAction()
         data class StartKitchenTimer(val minutes: Int) : CommandAction()
+        data class SetAlarm(val hour24: Int, val minute: Int, val label: String) : CommandAction()
+        data class AddReminder(val title: String, val minutesFromNow: Int?, val dayGroup: String) : CommandAction()
+        data object OpenStopwatch : CommandAction()
         data class CalculatorResult(val expression: String, val result: Long) : CommandAction()
         data object ReadOwnNumber : CommandAction()
         data object ReadNextMedication : CommandAction()
@@ -113,6 +116,40 @@ object VoiceCommandProcessor {
                 }
                 return CommandAction.CalculatorResult("$a $op $b", res)
             }
+        }
+        if (cmd.contains("cronometro")) {
+            return CommandAction.OpenStopwatch
+        }
+        if (cmd.contains("alarma") || cmd.contains("despiertame")) {
+            val timeMatch = Regex("""(\d{1,2})(?::(\d{2}))?""").find(cmd)
+            var hour = timeMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(0, 23) ?: 7
+            val minute = timeMatch?.groupValues?.get(2)?.toIntOrNull()?.coerceIn(0, 59) ?: 0
+            if ((cmd.contains("tarde") || cmd.contains("noche") || cmd.contains("pm")) && hour in 1..11) {
+                hour += 12
+            } else if ((cmd.contains("manana") || cmd.contains("am")) && hour == 12) {
+                hour = 0
+            }
+            val label = cmd
+                .replace(Regex(".*(?:para|de)\\s+"), "")
+                .replace(Regex("^(?:pon(?:er)?|establece(?:r)?|crea(?:r)?)\\s+(?:una\\s+)?alarma.*"), "")
+                .trim()
+                .ifBlank { "Tu alarma de las %02d:%02d".format(hour, minute) }
+            return CommandAction.SetAlarm(hour, minute, label)
+        }
+        if (cmd.contains("recuerdame") || cmd.contains("recordatorio")) {
+            val inMinsMatch = Regex("""en\s+(\d+)\s*minut""").find(cmd)
+            val mins = inMinsMatch?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 240)
+            val title = cmd
+                .replace(Regex(".*(?:recuerdame|recordatorio)(?:\\s+de|\\s+que)?"), "")
+                .replace(Regex("en\\s+\\d+\\s*minutos?"), "")
+                .trim()
+                .ifBlank { "Recordatorio importante" }
+            val day = when {
+                cmd.contains("manana") -> "Mañana"
+                cmd.contains("semana") -> "Esta semana"
+                else -> "Hoy"
+            }
+            return CommandAction.AddReminder(title, mins, day)
         }
         if (cmd.contains("avisame en ") || cmd.contains("temporizador") || cmd.contains("estufa")) {
             val mins = numberRegex.find(cmd)?.groupValues?.get(1)?.toIntOrNull()?.coerceIn(1, 180) ?: 15

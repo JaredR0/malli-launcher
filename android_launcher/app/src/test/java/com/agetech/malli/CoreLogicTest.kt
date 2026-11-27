@@ -8,6 +8,7 @@ import com.agetech.malli.data.QrCodeEncoder
 import com.agetech.malli.security.PhishingAnalyzer
 import com.agetech.malli.security.SafeWebScanner
 import com.agetech.malli.system.MalliRingtonePlayer
+import com.agetech.malli.system.PhoneLiftDetector
 import com.agetech.malli.system.VoiceCommandProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -105,5 +106,35 @@ class CoreLogicTest {
             pcm.contentHashCode()
         }.toSet()
         assertEquals("Los 3 timbres deben sonar diferente", 3, hashes.size)
+
+        // También verificar tono dedicado de pastillas / alarmas / recordatorios
+        val alertPcm = MalliRingtonePlayer.generatePcmSamples(MalliRingtonePlayer.TONE_ALERT_CHIME)
+        assertTrue(alertPcm.size > 20_000)
+        assertTrue(alertPcm.maxOf { kotlin.math.abs(it.toInt()) } > 5_000)
+    }
+
+    @Test
+    fun phoneLiftDetectorDistinguishesRestingTableFromPickup() {
+        // Teléfono quieto sobre la mesa (gravedad en Z ~ 9.81)
+        assertFalse(PhoneLiftDetector.isLiftMotion(0f, 0f, 9.81f, 0.1f, -0.1f, 9.80f))
+        // Teléfono levantado/inclinado hacia la cara (~45 grados)
+        assertTrue(PhoneLiftDetector.isLiftMotion(0f, 0f, 9.81f, 0f, 6.9f, 6.9f))
+        // Impulso vertical al levantarlo de la mesa
+        assertTrue(PhoneLiftDetector.isLiftMotion(0f, 0f, 9.81f, 0f, 0f, 12.2f))
+    }
+
+    @Test
+    fun voiceCommandProcessorParsesAlarmsRemindersAndStopwatch() {
+        val alarm = VoiceCommandProcessor.parse("Malli pon una alarma a las 7:30 de la noche para cenar")
+        assertTrue(alarm is VoiceCommandProcessor.CommandAction.SetAlarm)
+        val a = alarm as VoiceCommandProcessor.CommandAction.SetAlarm
+        assertEquals(19, a.hour24)
+        assertEquals(30, a.minute)
+
+        val rem = VoiceCommandProcessor.parse("Malli recuérdame en 25 minutos apagar el horno")
+        assertTrue(rem is VoiceCommandProcessor.CommandAction.AddReminder)
+        assertEquals(25, (rem as VoiceCommandProcessor.CommandAction.AddReminder).minutesFromNow)
+
+        assertTrue(VoiceCommandProcessor.parse("Malli abre el cronómetro") is VoiceCommandProcessor.CommandAction.OpenStopwatch)
     }
 }

@@ -37,6 +37,7 @@ import com.agetech.malli.data.EncryptedVaultRepository
 import com.agetech.malli.data.FamilyContact
 import com.agetech.malli.data.HabitLearner
 import com.agetech.malli.data.PasswordVaultItem
+import com.agetech.malli.data.PersonalAlarmItem
 import com.agetech.malli.data.PilotTelemetryExporter
 import com.agetech.malli.security.DnsShieldVpnService
 import com.agetech.malli.system.MalliInCallService
@@ -57,6 +58,8 @@ import com.agetech.malli.ui.HomeLauncherScreen
 import com.agetech.malli.ui.LocationHelpScreen
 import com.agetech.malli.ui.MagnifierScreen
 import com.agetech.malli.ui.PasswordVaultScreen
+import com.agetech.malli.ui.PersistentAlertPayload
+import com.agetech.malli.ui.PersistentAlertScreen
 import com.agetech.malli.ui.PhotosGalleryScreen
 import com.agetech.malli.ui.SeniorWelcomeOnceScreen
 import com.agetech.malli.ui.SimpleCameraScreen
@@ -91,7 +94,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private var ttsReady = false
 
     private val currentRouteState = mutableStateOf("home")
-    private val activeMedReminder = mutableStateOf<MedReminderPayload?>(null)
+    private val activePersistentAlert = mutableStateOf<PersistentAlertPayload?>(null)
     private val voiceDialogOpen = mutableStateOf(false)
     private val voiceFeedbackText = mutableStateOf("Toca el botón azul para hablar o elige una opción rápida.")
     private val googleQueryState = mutableStateOf("")
@@ -112,6 +115,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val contactsState = mutableStateOf<List<FamilyContact>>(emptyList())
     private val recordsState = mutableStateOf<List<ClinicalRecord>>(emptyList())
     private val eventsState = mutableStateOf<List<CalendarEventItem>>(emptyList())
+    private val alarmsState = mutableStateOf<List<PersonalAlarmItem>>(emptyList())
     private val missedCallerState = mutableStateOf<String?>(null)
     private val themeModeState = mutableStateOf("default")
     private val fontXlState = mutableStateOf(false)
@@ -119,8 +123,6 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val familySetupDoneState = mutableStateOf(false)
     private val seniorOnboardingDoneState = mutableStateOf(false)
     private val refreshTick = mutableIntStateOf(0)
-
-    private data class MedReminderPayload(val name: String, val dose: String, val instructions: String)
 
     private val runtimePermsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
@@ -156,6 +158,12 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+
+        // Encender pantalla y mostrarse sobre bloqueo cuando entra una alarma, pastilla o llamada
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        }
 
         repo = EncryptedVaultRepository(this)
         habits = HabitLearner(repo)
@@ -223,12 +231,25 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (intent.getBooleanExtra("open_live_call", false)) {
             currentRouteState.value = "calls"
         }
-        if (intent.getBooleanExtra("open_med_reminder", false)) {
-            val medName = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_MED_NAME) ?: "Tu medicina"
-            val medDose = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_MED_DOSE) ?: ""
-            val medInstr = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_MED_INSTR) ?: ""
-            activeMedReminder.value = MedReminderPayload(medName, medDose, medInstr)
-            speak("Es hora de tu medicina: $medName. $medDose. $medInstr")
+        if (intent.getBooleanExtra("open_persistent_alert", false) || intent.getBooleanExtra("open_med_reminder", false)) {
+            val kind = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_ALERT_KIND)
+                ?: MedicationAlarmReceiver.KIND_MEDICATION
+            val title = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_ALERT_TITLE)
+                ?: intent.getStringExtra(MedicationAlarmReceiver.EXTRA_MED_NAME)
+                ?: "Tu medicina"
+            val subtitle = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_ALERT_SUBTITLE)
+                ?: intent.getStringExtra(MedicationAlarmReceiver.EXTRA_MED_INSTR)
+                ?: ""
+            val timeLabel = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_ALERT_TIME) ?: formatClockNow()
+            val spoken = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_ALERT_SPOKEN)
+                ?: "Es hora de $title. $subtitle"
+            activePersistentAlert.value = PersistentAlertPayload(
+                kind = kind,
+                title = title,
+                subtitle = subtitle,
+                timeLabel = timeLabel,
+                spokenMessage = spoken
+            )
         }
     }
 
@@ -236,6 +257,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         contactsState.value = repo.getContacts()
         recordsState.value = repo.getClinicalRecords()
         eventsState.value = repo.getCalendarEvents()
+        alarmsState.value = repo.getPersonalAlarms()
         missedCallerState.value = repo.lastMissedCaller
         themeModeState.value = repo.themeMode
         fontXlState.value = repo.fontScaleXl
@@ -494,9 +516,62 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             is VoiceCommandProcessor.CommandAction.StartKitchenTimer -> {
                 timerSecondsState.intValue = action.minutes * 60
+                MedicationAlarmReceiver.scheduleOneShotAlert(
+                    context = this,
+                    requestCode = 6100,
+                    kind = MedicationAlarmReceiver.KIND_TIMER,
+                    title = "Aviso de ${action.minutes} minutos",
+                    subtitle = "Se cumplió el tiempo que pediste.",
+                    timeLabel = formatClockNow(),
+                    spokenMessage = "Se cumplió tu aviso de ${action.minutes} minutos.",
+                    triggerAtMillis = System.currentTimeMillis() + action.minutes * 60_000L
+                )
                 currentRouteState.value = "calendar"
                 voiceDialogOpen.value = false
-                speak("Aviso encendido. Te avisaré en ${action.minutes} minutos.")
+                speak("Temporizador encendido. Te avisaré en ${action.minutes} minutos. Cuando suene, solo levanta el teléfono para apagarlo y escuchar qué es.")
+            }
+            is VoiceCommandProcessor.CommandAction.SetAlarm -> {
+                val timeStr = "%02d:%02d".format(action.hour24, action.minute)
+                val alarm = PersonalAlarmItem(UUID.randomUUID().toString(), timeStr, action.label, true)
+                repo.addPersonalAlarm(alarm)
+                alarmsState.value = repo.getPersonalAlarms()
+                MedicationAlarmReceiver.scheduleDailyOrNextTimeAlarm(
+                    context = this,
+                    requestCode = 5000 + alarmsState.value.size,
+                    hour24 = action.hour24,
+                    minute = action.minute,
+                    label = action.label
+                )
+                currentRouteState.value = "calendar"
+                voiceDialogOpen.value = false
+                speak("Listo, puse tu alarma para las $timeStr: ${action.label}. Cuando suene, solo levanta el teléfono para apagarla y escuchar qué es.")
+            }
+            is VoiceCommandProcessor.CommandAction.AddReminder -> {
+                val ev = CalendarEventItem(UUID.randomUUID().toString(), action.dayGroup, formatClockNow(), action.title, false)
+                repo.addCalendarEvent(ev)
+                eventsState.value = repo.getCalendarEvents()
+                if (action.minutesFromNow != null) {
+                    MedicationAlarmReceiver.scheduleOneShotAlert(
+                        context = this,
+                        requestCode = 6200 + eventsState.value.size,
+                        kind = MedicationAlarmReceiver.KIND_REMINDER,
+                        title = action.title,
+                        subtitle = "Recordatorio programado hace ${action.minutesFromNow} minutos",
+                        timeLabel = formatClockNow(),
+                        spokenMessage = "Recordatorio importante: ${action.title}.",
+                        triggerAtMillis = System.currentTimeMillis() + action.minutesFromNow * 60_000L
+                    )
+                    speak("Listo, te recordaré ${action.title} en ${action.minutesFromNow} minutos.")
+                } else {
+                    speak("Listo, guardé tu recordatorio: ${action.title} para ${action.dayGroup}.")
+                }
+                currentRouteState.value = "calendar"
+                voiceDialogOpen.value = false
+            }
+            is VoiceCommandProcessor.CommandAction.OpenStopwatch -> {
+                currentRouteState.value = "calendar"
+                voiceDialogOpen.value = false
+                speak("Abriendo tu cronómetro y alarmas.")
             }
             is VoiceCommandProcessor.CommandAction.CalculatorResult -> {
                 voiceFeedbackText.value = "El resultado es ${action.result}."
@@ -885,14 +960,43 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             "calendar" -> CalendarSimpleScreen(
                                 fontBump = fontBump,
                                 events = eventsState.value,
+                                alarms = alarmsState.value,
                                 initialTimerSeconds = timerSecondsState.intValue,
                                 onAddEvent = { ev ->
                                     repo.addCalendarEvent(ev)
                                     eventsState.value = repo.getCalendarEvents()
                                 },
+                                onAddAlarm = { h, m, lbl ->
+                                    val timeStr = "%02d:%02d".format(h, m)
+                                    repo.addPersonalAlarm(PersonalAlarmItem(UUID.randomUUID().toString(), timeStr, lbl, true))
+                                    alarmsState.value = repo.getPersonalAlarms()
+                                    MedicationAlarmReceiver.scheduleDailyOrNextTimeAlarm(
+                                        context = this@MainLauncherActivity,
+                                        requestCode = 5000 + alarmsState.value.size,
+                                        hour24 = h,
+                                        minute = m,
+                                        label = lbl
+                                    )
+                                    speak("Alarma guardada para las $timeStr. Cuando suene, levanta el teléfono para apagarla y escuchar qué es.")
+                                },
+                                onStartTimedAlert = { mins, title ->
+                                    MedicationAlarmReceiver.scheduleOneShotAlert(
+                                        context = this@MainLauncherActivity,
+                                        requestCode = 6100,
+                                        kind = MedicationAlarmReceiver.KIND_TIMER,
+                                        title = title,
+                                        subtitle = "Temporizador de $mins minutos terminado",
+                                        timeLabel = formatClockNow(),
+                                        spokenMessage = "Se cumplió tu aviso de $mins minutos.",
+                                        triggerAtMillis = System.currentTimeMillis() + mins * 60_000L
+                                    )
+                                },
+                                onTriggerPersistentAlert = { payload ->
+                                    activePersistentAlert.value = payload
+                                },
                                 onSpeak = { speak(it) },
                                 onBack = { currentRouteState.value = "home" },
-                                onHelp = { speak("Aquí ves tus citas de hoy y mañana, y también puedes poner un aviso rápido de 5, 15 o 30 minutos para la cocina.") }
+                                onHelp = { speak("Aquí pones alarmas, temporizadores, cronómetro y recordatorios. Cuando suenen, solo levanta tu teléfono para silenciarlos y escuchar qué es.") }
                             )
 
                             "magnifier" -> MagnifierScreen(
@@ -1076,43 +1180,39 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                     )
                 }
 
-                // Alerta de Medicina (cuando suena la alarma médica)
-                val medAlert = activeMedReminder.value
-                if (medAlert != null) {
-                    AlertDialog(
-                        onDismissRequest = { activeMedReminder.value = null },
-                        title = { Text("💊 Es hora de tu medicina", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text("${medAlert.name} (${medAlert.dose})", fontSize = 21.sp, fontWeight = FontWeight.Bold, color = MalliColors.Teal)
-                                if (medAlert.instructions.isNotBlank()) {
-                                    Text(medAlert.instructions, fontSize = 16.sp)
-                                }
+                // Pantalla persistente a pantalla completa (Pastillas, Alarmas, Temporizador, Recordatorios)
+                // Empieza sonando -> Al levantar el teléfono se apaga el sonido, MALLI dice qué es y el mensaje queda fijo.
+                val liveAlert = activePersistentAlert.value
+                if (liveAlert != null) {
+                    PersistentAlertScreen(
+                        alert = liveAlert,
+                        fontBump = fontBump,
+                        onSpeak = { speak(it) },
+                        onConfirmDone = {
+                            if (liveAlert.kind == MedicationAlarmReceiver.KIND_MEDICATION) {
+                                telemetry.increment("meds_taken_on_time")
+                                speak("Excelente, anoté que ya tomaste tu medicina.")
+                            } else {
+                                speak("Listo, aviso cerrado.")
                             }
+                            activePersistentAlert.value = null
                         },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    telemetry.increment("meds_taken_on_time")
-                                    activeMedReminder.value = null
-                                    speak("Excelente, anoté que ya tomaste tu medicina.")
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal)
-                            ) {
-                                Text("✅ YA ME LA TOMÉ", fontWeight = FontWeight.Bold)
+                        onSnooze10Min = {
+                            if (liveAlert.kind == MedicationAlarmReceiver.KIND_MEDICATION) {
+                                telemetry.increment("meds_snoozed")
                             }
-                        },
-                        dismissButton = {
-                            OutlinedButton(
-                                onClick = {
-                                    telemetry.increment("meds_snoozed")
-                                    activeMedReminder.value = null
-                                    timerSecondsState.intValue = 10 * 60
-                                    speak("De acuerdo, te recordaré en 10 minutos.")
-                                }
-                            ) {
-                                Text("⏱️ En 10 minutos")
-                            }
+                            MedicationAlarmReceiver.scheduleOneShotAlert(
+                                context = this@MainLauncherActivity,
+                                requestCode = 6999,
+                                kind = liveAlert.kind,
+                                title = liveAlert.title,
+                                subtitle = liveAlert.subtitle,
+                                timeLabel = formatClockNow(),
+                                spokenMessage = liveAlert.spokenMessage,
+                                triggerAtMillis = System.currentTimeMillis() + 10 * 60_000L
+                            )
+                            activePersistentAlert.value = null
+                            speak("De acuerdo, volveré a avisarte en 10 minutos.")
                         }
                     )
                 }

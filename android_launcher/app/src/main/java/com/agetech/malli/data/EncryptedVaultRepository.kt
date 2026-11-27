@@ -294,6 +294,45 @@ class EncryptedVaultRepository(context: Context) {
     }
 
     // ---- Llamadas perdidas y Hábitos ----
+    fun getPersonalAlarms(): List<PersonalAlarmItem> {
+        val raw = prefs.getString("personal_alarms_v1", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).map {
+                val o = arr.getJSONObject(it)
+                PersonalAlarmItem(
+                    id = o.optString("id"),
+                    time24h = o.optString("time24h"),
+                    label = o.optString("label"),
+                    enabled = o.optBoolean("enabled", true)
+                )
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun addPersonalAlarm(alarm: PersonalAlarmItem) {
+        val list = getPersonalAlarms().toMutableList()
+        list.add(0, alarm)
+        savePersonalAlarms(list)
+    }
+
+    fun savePersonalAlarms(alarms: List<PersonalAlarmItem>) {
+        val arr = JSONArray()
+        alarms.forEach { a ->
+            arr.put(
+                JSONObject().apply {
+                    put("id", a.id)
+                    put("time24h", a.time24h)
+                    put("label", a.label)
+                    put("enabled", a.enabled)
+                }
+            )
+        }
+        prefs.edit().putString("personal_alarms_v1", arr.toString()).apply()
+    }
+
     var lastMissedCaller: String?
         get() = prefs.getString("last_missed_caller", null)?.takeIf { it.isNotBlank() }
         set(v) = prefs.edit().putString("last_missed_caller", v ?: "").apply()

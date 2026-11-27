@@ -204,3 +204,10 @@ data class CalendarEventItem(
     val title: String,
     val isDoctor: Boolean = false
 )
+
+data class PersonalAlarmItem(
+    val id: String,
+    val time24h: String, // "07:30"
+    val label: String,
+    val enabled: Boolean = true
+)
