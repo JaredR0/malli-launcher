@@ -216,7 +216,9 @@
       urlBox.textContent = apkUrl;
 
       if (window.MalliQR && typeof window.MalliQR.createQrSvgElement === "function") {
-        var rendered = window.MalliQR.createQrSvgElement(apkUrl, { modulePx: 6, quiet: 4 });
+        var rendered = window.MalliQR.createQrSvgElement(apkUrl, 6);
+        rendered.svg.style.width = "240px";
+        rendered.svg.style.height = "240px";
         qrBox.replaceChildren(rendered.svg);
       } else {
         qrBox.textContent = "Toca el botón verde de abajo para descargar el instalador.";

@@ -266,6 +266,19 @@
               🔢 Marcar un número con teclado
             </button>
 
+            <!-- Selector rápido de los 3 timbres integrados -->
+            <div class="card" style="gap:8px;">
+              <strong style="color:var(--malli-navy);">🔔 Sonido del timbre al recibir llamada</strong>
+              <select id="callsRingtoneSelect" aria-label="Elegir sonido del timbre">
+                <option value="classic_bell">🔔 Timbre Clásico de Casa</option>
+                <option value="marimba_warm">🎶 Melodía de Marimba Suave</option>
+                <option value="clear_chimes">✨ Campanas Claras (Alto Alcance)</option>
+              </select>
+              <button type="button" class="big-btn outline" id="btnCallsPreviewRingtone" style="min-height:46px; padding:10px;">
+                ▶️ Escuchar sonido elegido
+              </button>
+            </div>
+
             <div class="card" id="dialpadCard" style="display:none;">
               <div class="pin-dots" id="dialpadDisplay" style="letter-spacing:0.12rem; font-size:1.45rem;">Escribe el número</div>
               <div class="numpad-grid" id="phoneDialpadGrid"></div>
@@ -825,6 +838,17 @@
                   <option value="0.85">Lenta y muy clara</option>
                   <option value="0.95">Normal pausada</option>
                 </select>
+              </div>
+              <div class="form-field">
+                <label for="cfgRingtoneSelect">🔔 Sonido del timbre (3 integrados)</label>
+                <select id="cfgRingtoneSelect">
+                  <option value="classic_bell">🔔 Timbre Clásico de Casa</option>
+                  <option value="marimba_warm">🎶 Melodía de Marimba Suave</option>
+                  <option value="clear_chimes">✨ Campanas Claras (Alto Alcance)</option>
+                </select>
+                <button type="button" class="big-btn outline" id="btnPreviewRingtone" style="min-height:44px; padding:8px; margin-top:6px;">
+                  ▶️ Probar timbre seleccionado
+                </button>
               </div>
               <label style="display:flex; align-items:center; gap:8px; font-weight:700;">
                 <input type="checkbox" id="cfgSimMode" checked />

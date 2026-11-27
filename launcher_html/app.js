@@ -259,6 +259,7 @@
     incomingFamilyContact: null,
     ttsEnabled: true,
     voiceRate: 0.88,
+    selectedRingtoneId: "classic_bell",
     fontSize: "normal",
     theme: "default",
     familyPin: "1234",
@@ -708,6 +709,10 @@
     document.getElementById("cfgTheme").value = state.theme;
     document.getElementById("cfgVoiceRate").value = String(state.voiceRate);
     document.getElementById("cfgSimMode").checked = state.sosSimulationMode;
+    const cfgTone = document.getElementById("cfgRingtoneSelect");
+    if (cfgTone) cfgTone.value = state.selectedRingtoneId;
+    const callsTone = document.getElementById("callsRingtoneSelect");
+    if (callsTone) callsTone.value = state.selectedRingtoneId;
 
     try {
       localStorage.setItem(
@@ -716,11 +721,100 @@
           fontSize: state.fontSize,
           theme: state.theme,
           voiceRate: state.voiceRate,
+          selectedRingtoneId: state.selectedRingtoneId,
           sosSimulationMode: state.sosSimulationMode,
         })
       );
     } catch {
       // Ignorar
+    }
+  }
+
+  // -------------------- 3 Timbres Musicales Integrados (Web Audio API 100% Offline) --------------------
+  let ringtoneAudioCtx = null;
+  let ringtoneIntervalId = null;
+
+  function ensureRingtoneAudioCtx() {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (!AudioCtx) return null;
+    if (!ringtoneAudioCtx) ringtoneAudioCtx = new AudioCtx();
+    if (ringtoneAudioCtx.state === "suspended") {
+      ringtoneAudioCtx.resume().catch(() => {});
+    }
+    return ringtoneAudioCtx;
+  }
+
+  function playRingtoneNote(ctx, freq, startOffset, duration, vol, type, secondHarm) {
+    const t0 = ctx.currentTime + startOffset;
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = type || "sine";
+    osc.frequency.setValueAtTime(freq, t0);
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.linearRampToValueAtTime(vol, t0 + 0.015);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + duration);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + duration + 0.02);
+
+    if (secondHarm) {
+      const osc2 = ctx.createOscillator();
+      const gain2 = ctx.createGain();
+      osc2.type = "sine";
+      osc2.frequency.setValueAtTime(freq * 2, t0);
+      gain2.gain.setValueAtTime(0.0001, t0);
+      gain2.gain.linearRampToValueAtTime(vol * secondHarm, t0 + 0.015);
+      gain2.gain.exponentialRampToValueAtTime(0.0001, t0 + duration * 0.85);
+      osc2.connect(gain2);
+      gain2.connect(ctx.destination);
+      osc2.start(t0);
+      osc2.stop(t0 + duration + 0.02);
+    }
+  }
+
+  function playBuiltInRingtoneCycle(toneId) {
+    const ctx = ensureRingtoneAudioCtx();
+    if (!ctx) return;
+    const vol = Math.max(0.18, Math.min(0.42, (state.volume / 100) * 0.42));
+    if (toneId === "marimba_warm") {
+      [
+        [523.25, 0.0, 0.24],
+        [659.25, 0.22, 0.24],
+        [783.99, 0.44, 0.24],
+        [1046.5, 0.66, 0.34],
+        [783.99, 1.02, 0.22],
+        [1046.5, 1.22, 0.38],
+      ].forEach(([f, s, d]) => playRingtoneNote(ctx, f, s, d, vol, "triangle", 0.22));
+    } else if (toneId === "clear_chimes") {
+      [
+        [698.46, 0.0, 0.4],
+        [880.0, 0.32, 0.4],
+        [1046.5, 0.64, 0.45],
+        [1396.91, 1.02, 0.58],
+      ].forEach(([f, s, d]) => playRingtoneNote(ctx, f, s, d, vol, "sine", 0.42));
+    } else {
+      // classic_bell: doble repique tradicional
+      [0.0, 0.56].forEach((offset) => {
+        playRingtoneNote(ctx, 440.0, offset, 0.42, vol * 0.75, "sine", 0.2);
+        playRingtoneNote(ctx, 554.37, offset, 0.42, vol * 0.6, "triangle", 0.15);
+      });
+    }
+  }
+
+  function startIncomingRingtone() {
+    stopIncomingRingtone();
+    ensureAudibleRingtone();
+    playBuiltInRingtoneCycle(state.selectedRingtoneId);
+    ringtoneIntervalId = setInterval(() => {
+      playBuiltInRingtoneCycle(state.selectedRingtoneId);
+    }, 2200);
+  }
+
+  function stopIncomingRingtone() {
+    if (ringtoneIntervalId) {
+      clearInterval(ringtoneIntervalId);
+      ringtoneIntervalId = null;
     }
   }
 
@@ -1213,7 +1307,8 @@
     mount.appendChild(createPortraitElement(fam));
     document.getElementById("familyIncomingName").textContent = `Te llama ${fam.name}`;
     document.getElementById("familyIncomingCallModal").classList.add("open");
-    addTechLog(`Llamada entrante familiar mostrada con foto grande (${fam.name}, 1 solo toque sin deslizar).`);
+    startIncomingRingtone();
+    addTechLog(`Llamada entrante familiar mostrada con foto grande (${fam.name}, timbre=${state.selectedRingtoneId}, 1 solo toque sin deslizar).`);
     speak(`Te está llamando ${fam.name}. Solo toca el botón verde grande para contestar.`);
   }
 
@@ -1460,7 +1555,8 @@
     ensureHomeUnlocked();
     document.getElementById("incomingCallerNumber").textContent = "+502 2219-8840";
     document.getElementById("incomingCallModal").classList.add("open");
-    addTechLog("Llamada entrante desconocida interceptada.");
+    startIncomingRingtone();
+    addTechLog(`Llamada entrante desconocida interceptada (timbre=${state.selectedRingtoneId}).`);
     speak("Atención. Te llama un número desconocido que no es de tu familia. Ten cuidado, nunca des códigos ni contraseñas.");
   }
 
@@ -2435,6 +2531,7 @@
         if (savedCfg.fontSize) state.fontSize = savedCfg.fontSize;
         if (savedCfg.theme) state.theme = savedCfg.theme;
         if (savedCfg.voiceRate) state.voiceRate = Number(savedCfg.voiceRate);
+        if (savedCfg.selectedRingtoneId) state.selectedRingtoneId = savedCfg.selectedRingtoneId;
         if (typeof savedCfg.sosSimulationMode === "boolean") state.sosSimulationMode = savedCfg.sosSimulationMode;
       }
     } catch {
@@ -2560,6 +2657,25 @@
     document.getElementById("cfgFontSize").addEventListener("change", (e) => { state.fontSize = e.target.value; applyAccessibilitySettings(); });
     document.getElementById("cfgTheme").addEventListener("change", (e) => { state.theme = e.target.value; applyAccessibilitySettings(); });
     document.getElementById("cfgVoiceRate").addEventListener("change", (e) => { state.voiceRate = Number(e.target.value); applyAccessibilitySettings(); });
+    document.getElementById("cfgRingtoneSelect").addEventListener("change", (e) => {
+      state.selectedRingtoneId = e.target.value;
+      applyAccessibilitySettings();
+      playBuiltInRingtoneCycle(state.selectedRingtoneId);
+    });
+    document.getElementById("btnPreviewRingtone").addEventListener("click", () => {
+      playBuiltInRingtoneCycle(state.selectedRingtoneId);
+      showPhoneToast("🔔 Reproduciendo sonido de timbre");
+    });
+    document.getElementById("callsRingtoneSelect").addEventListener("change", (e) => {
+      state.selectedRingtoneId = e.target.value;
+      applyAccessibilitySettings();
+      playBuiltInRingtoneCycle(state.selectedRingtoneId);
+      showPhoneToast("🔔 Nuevo sonido de timbre guardado");
+    });
+    document.getElementById("btnCallsPreviewRingtone").addEventListener("click", () => {
+      playBuiltInRingtoneCycle(state.selectedRingtoneId);
+      showPhoneToast("🔔 Escuchando timbre elegido");
+    });
     document.getElementById("cfgSimMode").addEventListener("change", (e) => { state.sosSimulationMode = e.target.checked; applyAccessibilitySettings(); });
     document.getElementById("btnAddFamilyContact").addEventListener("click", () => {
       const name = document.getElementById("newContactName").value.trim();
@@ -2617,6 +2733,7 @@
     });
     document.getElementById("btnHangUp").addEventListener("click", hangUpCall);
     document.getElementById("btnRejectSpamCall").addEventListener("click", () => {
+      stopIncomingRingtone();
       document.getElementById("incomingCallModal").classList.remove("open");
       state.telemetry.spam_calls_rejected += 1;
       recordTelemetry("spam_call_rejected", {});
@@ -2624,6 +2741,7 @@
       speak("Llamada rechazada.");
     });
     document.getElementById("btnAnswerSpamSpeaker").addEventListener("click", () => {
+      stopIncomingRingtone();
       document.getElementById("incomingCallModal").classList.remove("open");
       showView("calls");
       state.speakerOn = true;
@@ -2962,6 +3080,7 @@
     });
 
     document.getElementById("btnAnswerFamilyCall").addEventListener("click", () => {
+      stopIncomingRingtone();
       document.getElementById("familyIncomingCallModal").classList.remove("open");
       const fam = state.incomingFamilyContact || state.contacts[0];
       showView("calls");
@@ -2970,6 +3089,7 @@
       startCall(fam.name, false);
     });
     document.getElementById("btnDeclineFamilyCall").addEventListener("click", () => {
+      stopIncomingRingtone();
       document.getElementById("familyIncomingCallModal").classList.remove("open");
       const fam = state.incomingFamilyContact || state.contacts[0];
       state.missedCallerName = fam.name;

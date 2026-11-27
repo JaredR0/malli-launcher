@@ -394,9 +394,20 @@
     return { version, mask: bestMask, size: base.size, modules: bestMat };
   }
 
-  function createQrSvgElement(text, modulePx = 5) {
+  function createQrSvgElement(text, modulePxOrOpts = 5) {
+    let modulePx = 5;
+    let quiet = 4; // Zona tranquila estándar de 4 módulos
+    if (typeof modulePxOrOpts === "number" && Number.isFinite(modulePxOrOpts) && modulePxOrOpts > 0) {
+      modulePx = modulePxOrOpts;
+    } else if (modulePxOrOpts && typeof modulePxOrOpts === "object") {
+      if (typeof modulePxOrOpts.modulePx === "number" && Number.isFinite(modulePxOrOpts.modulePx) && modulePxOrOpts.modulePx > 0) {
+        modulePx = modulePxOrOpts.modulePx;
+      }
+      if (typeof modulePxOrOpts.quiet === "number" && Number.isFinite(modulePxOrOpts.quiet) && modulePxOrOpts.quiet >= 0) {
+        quiet = modulePxOrOpts.quiet;
+      }
+    }
     const qr = encodeMatrix(text);
-    const quiet = 4; // Zona tranquila estándar de 4 módulos
     const totalMods = qr.size + quiet * 2;
     const dim = totalMods * modulePx;
     const ns = "http://www.w3.org/2000/svg";

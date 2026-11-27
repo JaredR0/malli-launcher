@@ -9,6 +9,7 @@ import android.os.Bundle
 import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
+import android.telecom.Call
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
@@ -40,6 +41,7 @@ import com.agetech.malli.data.PilotTelemetryExporter
 import com.agetech.malli.security.DnsShieldVpnService
 import com.agetech.malli.system.MalliInCallService
 import com.agetech.malli.system.MalliOverlayService
+import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.system.MedicationAlarmReceiver
 import com.agetech.malli.system.NetworkHealthMonitor
 import com.agetech.malli.system.RingtoneGuardian
@@ -113,6 +115,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val missedCallerState = mutableStateOf<String?>(null)
     private val themeModeState = mutableStateOf("default")
     private val fontXlState = mutableStateOf(false)
+    private val selectedRingtoneState = mutableStateOf(MalliRingtonePlayer.TONE_CLASSIC_BELL)
     private val familySetupDoneState = mutableStateOf(false)
     private val seniorOnboardingDoneState = mutableStateOf(false)
     private val refreshTick = mutableIntStateOf(0)
@@ -236,6 +239,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         missedCallerState.value = repo.lastMissedCaller
         themeModeState.value = repo.themeMode
         fontXlState.value = repo.fontScaleXl
+        selectedRingtoneState.value = repo.selectedRingtoneId
         familySetupDoneState.value = repo.familySetupCompleted
         seniorOnboardingDoneState.value = repo.seniorOnboardingDone
         refreshTick.intValue += 1
@@ -578,10 +582,21 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
 
-        // Si entra una llamada real, mostrar pantalla de llamada inmediatamente
-        LaunchedEffect(liveCall) {
-            if (liveCall != null) {
+        // Si entra una llamada real, mostrar pantalla de llamada inmediatamente y anunciar con voz quién llama
+        LaunchedEffect(liveCall?.phoneNumber, liveCall?.state) {
+            val call = liveCall
+            if (call != null) {
                 currentRouteState.value = "calls"
+                if (call.state == Call.STATE_RINGING) {
+                    val known = contactsState.value.firstOrNull {
+                        call.phoneNumber.endsWith(it.phone.takeLast(7)) && it.phone.length >= 7
+                    }
+                    if (known != null) {
+                        speak("Te está llamando ${known.name}. Solo toca el botón verde grande para contestar.")
+                    } else {
+                        speak("Atención, te llama un número desconocido. Ten cuidado y nunca des códigos ni contraseñas.")
+                    }
+                }
             }
         }
 
@@ -793,6 +808,15 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 myOwnNumber = repo.myOwnPhoneNumber,
                                 contacts = contactsState.value,
                                 liveCall = liveCall,
+                                selectedRingtoneId = selectedRingtoneState.value,
+                                onSelectRingtone = { id ->
+                                    repo.selectedRingtoneId = id
+                                    selectedRingtoneState.value = id
+                                    speak("Sonido del timbre guardado.")
+                                },
+                                onPreviewRingtone = { id ->
+                                    MalliRingtonePlayer.previewOnce(this@MainLauncherActivity, id)
+                                },
                                 onPlacePhoneCall = { p, n, spk -> placePhoneCall(p, n, spk) },
                                 onPlaceWhatsAppVideo = { c -> openWhatsAppForContact(c) },
                                 onSaveNewContact = { n, p ->

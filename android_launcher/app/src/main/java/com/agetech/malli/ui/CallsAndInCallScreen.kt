@@ -19,11 +19,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.agetech.malli.data.FamilyContact
 import com.agetech.malli.system.MalliInCallService
+import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.ui.theme.MalliColors
 import com.agetech.malli.ui.theme.MalliSubScreenHeader
 
 /**
- * Pantalla de Llamadas y Ventana de Llamada Entrante/Activa (1 toque sin deslizar + Altavoz real + Teclado numérico).
+ * Pantalla de Llamadas y Ventana de Llamada Entrante/Activa (1 toque sin deslizar + Altavoz real + Teclado numérico + 3 Timbres integrados).
  */
 @Composable
 fun CallsAndInCallScreen(
@@ -31,6 +32,9 @@ fun CallsAndInCallScreen(
     myOwnNumber: String,
     contacts: List<FamilyContact>,
     liveCall: MalliInCallService.LiveCallState?,
+    selectedRingtoneId: String,
+    onSelectRingtone: (String) -> Unit,
+    onPreviewRingtone: (String) -> Unit,
     onPlacePhoneCall: (phone: String, name: String, withSpeaker: Boolean) -> Unit,
     onPlaceWhatsAppVideo: (contact: FamilyContact) -> Unit,
     onSaveNewContact: (name: String, phone: String) -> Unit,
@@ -39,6 +43,7 @@ fun CallsAndInCallScreen(
     onHelp: () -> Unit
 ) {
     var showDialpad by remember { mutableStateOf(false) }
+    var showRingtonePicker by remember { mutableStateOf(false) }
     var dialNumber by remember { mutableStateOf("") }
 
     Column(
@@ -203,6 +208,21 @@ fun CallsAndInCallScreen(
             )
         }
 
+        OutlinedButton(
+            onClick = { showRingtonePicker = true },
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.5.dp, MalliColors.Teal),
+            modifier = Modifier.fillMaxWidth().height(54.dp)
+        ) {
+            val activeTone = MalliRingtonePlayer.findOption(selectedRingtoneId)
+            Text(
+                "🔔 Timbre: ${activeTone.label.removePrefix("🔔 ").removePrefix("🎶 ").removePrefix("✨ ")}",
+                fontSize = (15f * fontBump).sp,
+                fontWeight = FontWeight.Bold,
+                color = MalliColors.Teal
+            )
+        }
+
         if (showDialpad) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -318,5 +338,79 @@ fun CallsAndInCallScreen(
                 }
             }
         }
+    }
+
+    if (showRingtonePicker) {
+        AlertDialog(
+            onDismissRequest = {
+                MalliRingtonePlayer.stop()
+                showRingtonePicker = false
+            },
+            title = { Text("🔔 Elige el sonido del timbre", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Toca cualquier sonido para escucharlo y dejarlo elegido:",
+                        fontSize = (15f * fontBump).sp
+                    )
+                    MalliRingtonePlayer.RINGTONE_OPTIONS.forEach { opt ->
+                        val isSelected = selectedRingtoneId == opt.id
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (isSelected) MalliColors.SafeBg else MalliColors.ScreenBg
+                            ),
+                            border = BorderStroke(
+                                if (isSelected) 2.dp else 1.dp,
+                                if (isSelected) MalliColors.Teal else MalliColors.Border
+                            ),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    opt.label,
+                                    fontSize = (16f * fontBump).sp,
+                                    fontWeight = FontWeight.Bold,
+                                    color = MalliColors.Navy
+                                )
+                                Text(opt.description, fontSize = (13f * fontBump).sp, color = MalliColors.InkMuted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { onPreviewRingtone(opt.id) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("▶️ Escuchar", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            onSelectRingtone(opt.id)
+                                            onPreviewRingtone(opt.id)
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (isSelected) MalliColors.Teal else MalliColors.Navy
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(if (isSelected) "✅ Elegido" else "Usar este", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            },
+            confirmButton = {
+                TextButton(
+                    onClick = {
+                        MalliRingtonePlayer.stop()
+                        showRingtonePicker = false
+                    }
+                ) {
+                    Text("Listo", fontWeight = FontWeight.Bold)
+                }
+            }
+        )
     }
 }

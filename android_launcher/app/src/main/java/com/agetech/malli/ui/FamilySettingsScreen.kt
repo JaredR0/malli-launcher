@@ -19,6 +19,7 @@ import com.agetech.malli.BuildConfig
 import com.agetech.malli.data.EncryptedVaultRepository
 import com.agetech.malli.data.FamilyContact
 import com.agetech.malli.data.PilotTelemetryExporter
+import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.ui.theme.MalliColors
 import com.agetech.malli.ui.theme.MalliSubScreenHeader
 import java.util.UUID
@@ -53,6 +54,7 @@ fun FamilySettingsScreen(
     var themeMode by remember { mutableStateOf(repo.themeMode) }
     var sosSim by remember { mutableStateOf(repo.sosSimulationMode) }
     var voiceRate by remember { mutableFloatStateOf(repo.voiceRate) }
+    var selectedRingtone by remember { mutableStateOf(repo.selectedRingtoneId) }
 
     var newContactName by remember { mutableStateOf("") }
     var newContactRole by remember { mutableStateOf("Familia") }
@@ -193,6 +195,64 @@ fun FamilySettingsScreen(
                         },
                         valueRange = 0.7f..1.1f
                     )
+                }
+            }
+
+            // 3 Timbres musicales integrados (offline dentro de MALLI)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.Border),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("🔔 Sonido del timbre de llamadas (3 tonos integrados)", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    Text(
+                        "Suena automáticamente al entrar una llamada junto con la voz de MALLI que anuncia quién llama.",
+                        fontSize = 13.sp,
+                        color = MalliColors.InkMuted
+                    )
+                    MalliRingtonePlayer.RINGTONE_OPTIONS.forEach { opt ->
+                        val active = selectedRingtone == opt.id
+                        Card(
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (active) MalliColors.SafeBg else MalliColors.ScreenBg
+                            ),
+                            border = BorderStroke(if (active) 2.dp else 1.dp, if (active) MalliColors.Teal else MalliColors.Border),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(opt.label, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                                Text(opt.description, fontSize = 13.sp, color = MalliColors.InkMuted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { MalliRingtonePlayer.previewOnce(context, opt.id) },
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text("▶️ Probar sonido", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                                    }
+                                    Button(
+                                        onClick = {
+                                            selectedRingtone = opt.id
+                                            repo.selectedRingtoneId = opt.id
+                                            onSettingsChanged()
+                                            MalliRingtonePlayer.previewOnce(context, opt.id)
+                                            onSpeak("Timbre cambiado.")
+                                        },
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = if (active) MalliColors.Teal else MalliColors.Navy
+                                        ),
+                                        shape = RoundedCornerShape(10.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        Text(if (active) "✅ Activo" else "Elegir", fontWeight = FontWeight.Bold)
+                                    }
+                                }
+                            }
+                        }
+                    }
                 }
             }
 

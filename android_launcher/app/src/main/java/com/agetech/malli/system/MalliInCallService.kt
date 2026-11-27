@@ -35,11 +35,13 @@ class MalliInCallService : InCallService() {
         val liveCall: StateFlow<LiveCallState?> = _liveCall.asStateFlow()
 
         fun answerIncomingCall(withSpeaker: Boolean = true) {
+            MalliRingtonePlayer.stop()
             activeCall?.answer(VideoProfile.STATE_AUDIO_ONLY)
             if (withSpeaker) setSpeakerphone(true)
         }
 
         fun rejectOrHangUp() {
+            MalliRingtonePlayer.stop()
             val c = activeCall ?: return
             val st = getCallStateCompat(c)
             if (st == Call.STATE_RINGING) {
@@ -74,6 +76,9 @@ class MalliInCallService : InCallService() {
 
     private val callCallback = object : Call.Callback() {
         override fun onStateChanged(call: Call, state: Int) {
+            if (state != Call.STATE_RINGING) {
+                MalliRingtonePlayer.stop()
+            }
             if (state == Call.STATE_ACTIVE) wasAnswered = true
             updateLiveState(call, state)
             if (state == Call.STATE_DISCONNECTED) {
@@ -100,6 +105,11 @@ class MalliInCallService : InCallService() {
         val st = getCallStateCompat(call)
         updateLiveState(call, st)
 
+        if (st == Call.STATE_RINGING) {
+            val toneId = EncryptedVaultRepository(applicationContext).selectedRingtoneId
+            MalliRingtonePlayer.startRinging(applicationContext, toneId)
+        }
+
         // Traer la ventana simplificada de MALLI al frente para contestar en 1 solo toque
         val uiIntent = Intent(this, MainLauncherActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -110,6 +120,7 @@ class MalliInCallService : InCallService() {
 
     override fun onCallRemoved(call: Call) {
         super.onCallRemoved(call)
+        MalliRingtonePlayer.stop()
         call.unregisterCallback(callCallback)
         if (activeCall == call) {
             activeCall = null
@@ -125,6 +136,7 @@ class MalliInCallService : InCallService() {
     }
 
     override fun onDestroy() {
+        MalliRingtonePlayer.stop()
         serviceInstance = null
         super.onDestroy()
     }

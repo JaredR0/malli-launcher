@@ -7,6 +7,7 @@ import com.agetech.malli.data.MedicationItem
 import com.agetech.malli.data.QrCodeEncoder
 import com.agetech.malli.security.PhishingAnalyzer
 import com.agetech.malli.security.SafeWebScanner
+import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.system.VoiceCommandProcessor
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -91,5 +92,18 @@ class CoreLogicTest {
         assertTrue(qr.modules[0][6])
         assertTrue(qr.modules[6][0])
         assertTrue(qr.modules[3][3])
+    }
+
+    @Test
+    fun builtInRingtonesGenerateThreeDistinctAudibleMelodies() {
+        assertEquals(3, MalliRingtonePlayer.RINGTONE_OPTIONS.size)
+        val hashes = MalliRingtonePlayer.RINGTONE_OPTIONS.map { opt ->
+            val pcm = MalliRingtonePlayer.generatePcmSamples(opt.id)
+            assertTrue("El timbre ${opt.id} debe tener audio suficiente", pcm.size > 20_000)
+            val maxAmp = pcm.maxOf { kotlin.math.abs(it.toInt()) }
+            assertTrue("El timbre ${opt.id} no debe ser silencioso", maxAmp > 5_000)
+            pcm.contentHashCode()
+        }.toSet()
+        assertEquals("Los 3 timbres deben sonar diferente", 3, hashes.size)
     }
 }

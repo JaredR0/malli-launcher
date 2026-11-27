@@ -76,6 +76,10 @@ class EncryptedVaultRepository(context: Context) {
         get() = prefs.getFloat("voice_rate", 0.88f)
         set(v) = prefs.edit().putFloat("voice_rate", v).apply()
 
+    var selectedRingtoneId: String
+        get() = prefs.getString("selected_ringtone_id", "classic_bell") ?: "classic_bell"
+        set(v) = prefs.edit().putString("selected_ringtone_id", v).apply()
+
     var portalBaseUrl: String
         get() = prefs.getString("portal_base_url", "http://127.0.0.1:8080") ?: "http://127.0.0.1:8080"
         set(v) = prefs.edit().putString("portal_base_url", v).apply()
