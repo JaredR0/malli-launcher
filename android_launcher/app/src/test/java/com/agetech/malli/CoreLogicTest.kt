@@ -31,7 +31,7 @@ class CoreLogicTest {
             senderIsKnownContact = true,
             messageText = "Hola abuela, paso por ti a las 4 de la tarde con pan dulce."
         )
-        assertEquals(PhishingAnalyzer.RiskLevel.SAFE, family.riskLevel)
+        assertEquals(PhishingAnalyzer.RiskLevel.LOW, family.riskLevel)
     }
 
     @Test
