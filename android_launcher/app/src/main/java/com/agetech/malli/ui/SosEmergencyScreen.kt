@@ -112,7 +112,7 @@ fun SosEmergencyScreen(
                         onClick = onCancelSos,
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(64.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                     ) {
                         Text(
                             "Estoy bien — Cancelar aviso",
@@ -133,7 +133,7 @@ fun SosEmergencyScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(58.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
                     ) {
                         Text("📞 Llamar AHORA sin esperar", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
                     }
@@ -153,7 +153,7 @@ fun SosEmergencyScreen(
                         onClick = onCancelSos,
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(58.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
                     ) {
                         Text("← Volver al Inicio", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
                     }

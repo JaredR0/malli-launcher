@@ -28,6 +28,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
@@ -52,7 +54,6 @@ import com.agetech.malli.ui.AudioSpeakerConnectScreen
 import com.agetech.malli.ui.CalendarSimpleScreen
 import com.agetech.malli.ui.CallsAndInCallScreen
 import com.agetech.malli.ui.DoctorModuleScreen
-import com.agetech.malli.ui.FamilyInitialSetupScreen
 import com.agetech.malli.ui.FamilySettingsScreen
 import com.agetech.malli.ui.GoogleSafeBrowserScreen
 import com.agetech.malli.ui.HomeLauncherScreen
@@ -62,12 +63,14 @@ import com.agetech.malli.ui.PasswordVaultScreen
 import com.agetech.malli.ui.PersistentAlertPayload
 import com.agetech.malli.ui.PersistentAlertScreen
 import com.agetech.malli.ui.PhotosGalleryScreen
-import com.agetech.malli.ui.SeniorWelcomeOnceScreen
+import com.agetech.malli.ui.QuickStartWelcomeScreen
 import com.agetech.malli.ui.SimpleCameraScreen
 import com.agetech.malli.ui.SosEmergencyScreen
 import com.agetech.malli.ui.VerifiedAppStoreScreen
 import com.agetech.malli.ui.buildDialerRoleIntent
+import com.agetech.malli.ui.buildHomeRoleIntent
 import com.agetech.malli.ui.buildVpnPrepareIntent
+import com.agetech.malli.ui.isHomeRoleHeld
 import com.agetech.malli.ui.theme.MalliColors
 import com.agetech.malli.ui.theme.MalliSubScreenHeader
 import com.agetech.malli.ui.theme.MalliTheme
@@ -123,12 +126,19 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val selectedRingtoneState = mutableStateOf(MalliRingtonePlayer.TONE_CLASSIC_BELL)
     private val familySetupDoneState = mutableStateOf(false)
     private val seniorOnboardingDoneState = mutableStateOf(false)
+    private val isHomeDefaultState = mutableStateOf(false)
     private val refreshTick = mutableIntStateOf(0)
 
     private val runtimePermsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         refreshSystemSnapshot()
+    }
+
+    private val homeRoleLauncher = registerForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        isHomeDefaultState.value = isHomeRoleHeld(this)
     }
 
     private val vpnPrepareLauncher = registerForActivityResult(
@@ -276,6 +286,20 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         networkUiState.value = NetworkHealthMonitor.evaluate(this)
         brightnessState.intValue = RingtoneGuardian.getBrightnessPercent(this)
         volumeState.intValue = RingtoneGuardian.getVolumePercent(this)
+        isHomeDefaultState.value = isHomeRoleHeld(this)
+    }
+
+    private fun requestHomeRoleOneTap() {
+        try {
+            homeRoleLauncher.launch(buildHomeRoleIntent(this))
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun ensureFeaturePermission(permission: String) {
+        if (ContextCompat.checkSelfPermission(this, permission) != PackageManager.PERMISSION_GRANTED) {
+            runtimePermsLauncher.launch(arrayOf(permission))
+        }
     }
 
     private fun requestAllBasicPermissions() {
@@ -700,29 +724,26 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
         MalliTheme(themeMode = themeMode) {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
-                if (!setupDone) {
-                    FamilyInitialSetupScreen(
-                        onRequestRuntimePermissions = { requestAllBasicPermissions() },
-                        onRequestVpnPermission = { requestVpnShield() },
-                        onRequestDialerRole = { requestDialerRole() },
-                        onFinishSetupForSenior = {
-                            repo.familySetupCompleted = true
-                            familySetupDoneState.value = true
-                        }
-                    )
-                    return@Surface
-                }
-
                 if (!seniorDone) {
-                    SeniorWelcomeOnceScreen(
-                        onActivateOnce = {
+                    QuickStartWelcomeScreen(
+                        isHomeDefault = isHomeDefaultState.value,
+                        onSetAsHomeLauncher = { requestHomeRoleOneTap() },
+                        onStartUsingMalliNow = {
+                            repo.familySetupCompleted = true
                             repo.seniorOnboardingDone = true
+                            familySetupDoneState.value = true
                             seniorOnboardingDoneState.value = true
-                            requestVpnShield()
                             recordsState.value.firstOrNull()?.let {
                                 MedicationAlarmReceiver.scheduleNextRecordAlarms(this@MainLauncherActivity, it)
                             }
-                            speak("Hola, soy MALLI. Ya estoy listo para cuidarte y ayudarte con tu teléfono.")
+                            speak("Hola, soy MALLI. Ya estoy listo para ayudarte con tu teléfono.")
+                        },
+                        onOpenAdvancedFamilySettings = {
+                            repo.familySetupCompleted = true
+                            repo.seniorOnboardingDone = true
+                            familySetupDoneState.value = true
+                            seniorOnboardingDoneState.value = true
+                            currentRouteState.value = "family_settings"
                         }
                     )
                     return@Surface
@@ -752,37 +773,43 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     // Insignia M (mantener presionado 2 segundos -> Ajustes de Familia)
                                     Row(
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                        modifier = Modifier.combinedClickable(
-                                            onClick = { currentRouteState.value = "home" },
-                                            onLongClick = { currentRouteState.value = "family_settings" }
-                                        )
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .combinedClickable(
+                                                onClick = { currentRouteState.value = "home" },
+                                                onLongClick = { currentRouteState.value = "family_settings" }
+                                            )
                                     ) {
                                         Surface(
                                             color = Color.White.copy(alpha = 0.16f),
                                             shape = RoundedCornerShape(10.dp),
-                                            modifier = Modifier.size(40.dp)
+                                            modifier = Modifier.size(38.dp)
                                         ) {
                                             Box(contentAlignment = Alignment.Center) {
-                                                Text("M", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.Bold)
+                                                Text("M", color = Color.White, fontSize = 19.sp, fontWeight = FontWeight.Bold)
                                             }
                                         }
-                                        Column {
+                                        Column(modifier = Modifier.weight(1f)) {
                                             Text(
                                                 "$clockText · $dayPeriod",
                                                 color = Color.White,
-                                                fontSize = (16f * fontBump).sp,
-                                                fontWeight = FontWeight.Bold
+                                                fontSize = (15f * fontBump).sp,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                             Text(
                                                 dateLabel,
                                                 color = Color.White.copy(alpha = 0.85f),
-                                                fontSize = 12.sp
+                                                fontSize = 12.sp,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
                                             )
                                         }
                                     }
@@ -799,15 +826,17 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                             ) Color(0xFF234A78) else MalliColors.WarnBg
                                         ),
                                         shape = RoundedCornerShape(12.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                                     ) {
                                         Text(
                                             "📶 ${netState.pillLabel}",
                                             color = if (netState.status == NetworkHealthMonitor.Status.WIFI_GOOD ||
                                                 netState.status == NetworkHealthMonitor.Status.MOBILE_DATA
                                             ) Color.White else MalliColors.WarnInk,
-                                            fontSize = 13.sp,
-                                            fontWeight = FontWeight.Bold
+                                            fontSize = 12.5.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
                                     }
                                 }
@@ -841,20 +870,29 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
+                                        .height(IntrinsicSize.Min)
                                         .navigationBarsPadding()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        .padding(horizontal = 12.dp, vertical = 10.dp),
                                     horizontalArrangement = Arrangement.spacedBy(10.dp)
                                 ) {
                                     Button(
                                         onClick = {
+                                            ensureFeaturePermission(Manifest.permission.RECORD_AUDIO)
                                             voiceDialogOpen.value = true
                                             speak("Te escucho. ¿Qué necesitas?")
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(1.35f).height(58.dp)
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                                        modifier = Modifier.weight(1.3f).fillMaxHeight().heightIn(min = 56.dp)
                                     ) {
-                                        Text("🎙️ Di \"Malli\"", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            "🎙️ Di \"Malli\"",
+                                            fontSize = (17f * fontBump).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2
+                                        )
                                     }
                                     Button(
                                         onClick = {
@@ -863,9 +901,16 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
                                         shape = RoundedCornerShape(14.dp),
-                                        modifier = Modifier.weight(0.95f).height(58.dp)
+                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
+                                        modifier = Modifier.weight(0.95f).fillMaxHeight().heightIn(min = 56.dp)
                                     ) {
-                                        Text("🆘 AYUDA", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
+                                        Text(
+                                            "🆘 AYUDA",
+                                            fontSize = (16f * fontBump).sp,
+                                            fontWeight = FontWeight.Bold,
+                                            textAlign = TextAlign.Center,
+                                            maxLines = 2
+                                        )
                                     }
                                 }
                             }
@@ -898,7 +943,20 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     refreshTick.intValue += 1
                                 },
                                 onReturnMissedCall = { number -> placePhoneCall(number, number, true) },
-                                onNavigate = { next -> currentRouteState.value = next }
+                                onNavigate = { next ->
+                                    when (next) {
+                                        "camera", "magnifier" -> ensureFeaturePermission(Manifest.permission.CAMERA)
+                                        "photos" -> ensureFeaturePermission(
+                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                Manifest.permission.READ_MEDIA_IMAGES
+                                            } else {
+                                                Manifest.permission.READ_EXTERNAL_STORAGE
+                                            }
+                                        )
+                                        "location" -> ensureFeaturePermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                                    }
+                                    currentRouteState.value = next
+                                }
                             )
 
                             "calls" -> CallsAndInCallScreen(
@@ -1071,14 +1129,13 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 contacts = contactsState.value,
                                 onSettingsChanged = { loadStateFromVault() },
                                 onContactsChanged = { contactsState.value = it },
-                                onReopenInitialSetup = {
-                                    repo.familySetupCompleted = false
-                                    familySetupDoneState.value = false
-                                    currentRouteState.value = "home"
-                                },
+                                onRequestBasicPermissions = { requestAllBasicPermissions() },
+                                onRequestHomeRole = { requestHomeRoleOneTap() },
+                                onRequestDialerRole = { requestDialerRole() },
+                                onRequestVpnShield = { requestVpnShield() },
                                 onSpeak = { speak(it) },
                                 onBack = { currentRouteState.value = "home" },
-                                onHelp = { speak("Esta pantalla es para familiares. Aquí se configura el tamaño de letra, los contactos y las actualizaciones.") }
+                                onHelp = { speak("Esta pantalla es para familiares. Aquí se configura el tamaño de letra, los contactos, protecciones opcionales y actualizaciones.") }
                             )
 
                             "whatsapp_bridge" -> MessagingBridgeScreen(
@@ -1152,7 +1209,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     onClick = { launchVoiceRecognizer() },
                                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                 ) {
                                     Text("🎤 Tocar y hablar ahora", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                                 }
@@ -1269,7 +1326,7 @@ private fun MessagingBridgeScreen(
             onClick = onOpenFullApp,
             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().height(60.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
         ) {
             Text(primaryActionLabel, fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
         }
@@ -1329,7 +1386,7 @@ private fun YouTubeMusicBridgeScreen(
             onClick = { onSearchYouTube(query) },
             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().height(56.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
         ) {
             Text("▶️ Buscar en YouTube", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
         }
@@ -1343,7 +1400,7 @@ private fun YouTubeMusicBridgeScreen(
             OutlinedButton(
                 onClick = { onSearchYouTube(preset) },
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(54.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
             ) {
                 Text("🎶 $preset", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
             }

@@ -102,7 +102,7 @@ fun LocationHelpScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(62.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp)
                 ) {
                     Text("🏠 Guíame de regreso a Casa", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
                 }
@@ -120,7 +120,7 @@ fun LocationHelpScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(62.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp)
                 ) {
                     Text(
                         "📤 Enviar mi ubicación a ${primaryContact?.name ?: "mi familia"}",

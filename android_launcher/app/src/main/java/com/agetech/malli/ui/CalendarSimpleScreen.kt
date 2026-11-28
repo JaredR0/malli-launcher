@@ -126,7 +126,7 @@ fun CalendarSimpleScreen(
                         onClick = { showAddAlarmDialog = true },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1.2f).height(52.dp)
+                        modifier = Modifier.weight(1.2f).heightIn(min = 52.dp)
                     ) {
                         Text("+ Poner alarma", fontWeight = FontWeight.Bold)
                     }
@@ -143,7 +143,7 @@ fun CalendarSimpleScreen(
                             )
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(52.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                     ) {
                         Text("🔔 Probar aviso", fontWeight = FontWeight.Bold, color = MalliColors.Teal)
                     }
@@ -172,7 +172,7 @@ fun CalendarSimpleScreen(
                     OutlinedButton(
                         onClick = { timerSeconds = 0 },
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         Text("Detener temporizador", fontWeight = FontWeight.Bold, color = MalliColors.Crimson)
                     }
@@ -186,7 +186,7 @@ fun CalendarSimpleScreen(
                                     onSpeak("Listo, te avisaré en $mins minutos. Cuando suene, solo levanta el teléfono para apagarlo.")
                                 },
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(50.dp)
+                                modifier = Modifier.weight(1f).heightIn(min = 50.dp)
                             ) {
                                 Text("$mins min", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                             }
@@ -221,7 +221,7 @@ fun CalendarSimpleScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = if (stopwatchRunning) MalliColors.Navy else MalliColors.Teal),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(50.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp)
                     ) {
                         Text(if (stopwatchRunning) "⏸️ Pausar" else "▶️ Iniciar", fontWeight = FontWeight.Bold)
                     }
@@ -231,7 +231,7 @@ fun CalendarSimpleScreen(
                             stopwatchSeconds = 0
                         },
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.weight(1f).height(50.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 50.dp)
                     ) {
                         Text("🔄 Reiniciar", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                     }
@@ -245,7 +245,7 @@ fun CalendarSimpleScreen(
                 onClick = { showAddEventDialog = true },
                 colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f).height(54.dp)
+                modifier = Modifier.weight(1f).heightIn(min = 54.dp)
             ) {
                 Text("+ Recordatorio", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
             }
@@ -259,7 +259,7 @@ fun CalendarSimpleScreen(
                     onSpeak(summary)
                 },
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f).height(54.dp)
+                modifier = Modifier.weight(1f).heightIn(min = 54.dp)
             ) {
                 Text("🔊 Escuchar", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
             }

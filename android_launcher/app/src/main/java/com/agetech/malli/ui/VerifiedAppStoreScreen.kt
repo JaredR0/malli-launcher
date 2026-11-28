@@ -91,7 +91,7 @@ fun VerifiedAppStoreScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(50.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                 ) {
                     Text("🔎 Buscar en tienda oficial", fontWeight = FontWeight.Bold)
                 }
@@ -124,7 +124,7 @@ fun VerifiedAppStoreScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = if (installed) MalliColors.Teal else MalliColors.Navy),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                     ) {
                         Text(if (installed) "✅ Abrir $name" else "⬇️ Instalar $name (Oficial)", fontWeight = FontWeight.Bold)
                     }
@@ -138,7 +138,7 @@ fun VerifiedAppStoreScreen(
                 OutlinedButton(
                     onClick = { onLaunchExternalPackage(pkg, label) },
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(54.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
                 ) {
                     Text("📱 Abrir $label", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                 }

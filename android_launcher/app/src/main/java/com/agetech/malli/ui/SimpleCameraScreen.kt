@@ -127,14 +127,14 @@ fun SimpleCameraScreen(
                             }
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(52.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                     ) {
                         Text("⚡ Luz: $flashLabel", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                     }
                     OutlinedButton(
                         onClick = { useFrontCamera = !useFrontCamera },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(52.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                     ) {
                         Text(
                             if (useFrontCamera) "🔄 Verme a mí" else "🔄 Adelante",
@@ -157,7 +157,7 @@ fun SimpleCameraScreen(
                                 onClick = { zoomRatio = z },
                                 colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                 contentPadding = PaddingValues(4.dp)
                             ) {
                                 Text(lbl, fontSize = 13.sp, fontWeight = FontWeight.Bold)
@@ -166,7 +166,7 @@ fun SimpleCameraScreen(
                             OutlinedButton(
                                 onClick = { zoomRatio = z },
                                 shape = RoundedCornerShape(10.dp),
-                                modifier = Modifier.weight(1f).height(48.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 48.dp),
                                 contentPadding = PaddingValues(4.dp)
                             ) {
                                 Text(lbl, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = MalliColors.Navy)
@@ -207,7 +207,7 @@ fun SimpleCameraScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(68.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)
                 ) {
                     Text("📸 TOMAR FOTO AHORA", fontSize = (20f * fontBump).sp, fontWeight = FontWeight.Bold)
                 }
@@ -216,7 +216,7 @@ fun SimpleCameraScreen(
                     OutlinedButton(
                         onClick = onOpenPhotos,
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(54.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
                     ) {
                         Text("🖼️ Ver la foto que acabo de tomar", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                     }

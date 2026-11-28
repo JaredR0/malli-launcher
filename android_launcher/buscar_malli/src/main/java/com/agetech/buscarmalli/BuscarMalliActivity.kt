@@ -23,7 +23,9 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
@@ -110,8 +112,12 @@ class BuscarMalliActivity : ComponentActivity() {
         var pairingCode by remember { mutableStateOf(store.pairingCode) }
         var showPairing by remember { mutableStateOf(parentPhone.isBlank() || pairingCode.isBlank()) }
 
-        MaterialTheme {
-            Column(
+        val currentDensity = LocalDensity.current
+        val normalizedDensity = Density(currentDensity.density, currentDensity.fontScale.coerceIn(1.0f, 1.18f))
+
+        CompositionLocalProvider(LocalDensity provides normalizedDensity) {
+            MaterialTheme {
+                Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .background(screenBg)
@@ -158,7 +164,7 @@ class BuscarMalliActivity : ComponentActivity() {
                     onClick = { sendLocateRequestSms(parentPhone, pairingCode) },
                     colors = ButtonDefaults.buttonColors(containerColor = teal),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(64.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                 ) {
                     Text("📍 Localizar a $parentName ahora (Sin datos)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
@@ -171,14 +177,14 @@ class BuscarMalliActivity : ComponentActivity() {
                             )
                         },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Text("🔐 Permisos SMS", fontWeight = FontWeight.Bold, color = navy)
                     }
                     OutlinedButton(
                         onClick = { showPairing = !showPairing },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(48.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                     ) {
                         Text(if (showPairing) "Ocultar datos" else "⚙️ Vincular", fontWeight = FontWeight.Bold, color = navy)
                     }
@@ -230,7 +236,7 @@ class BuscarMalliActivity : ComponentActivity() {
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = navy),
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().height(52.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             ) {
                                 Text("Guardar vinculación", fontWeight = FontWeight.Bold)
                             }
@@ -283,14 +289,14 @@ class BuscarMalliActivity : ComponentActivity() {
                                     onClick = { openGoogleMaps(latest.latitude, latest.longitude) },
                                     colors = ButtonDefaults.buttonColors(containerColor = navy),
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1.2f).height(52.dp)
+                                    modifier = Modifier.weight(1.2f).heightIn(min = 52.dp)
                                 ) {
                                     Text("🗺️ Ir en Google Maps", fontWeight = FontWeight.Bold)
                                 }
                                 OutlinedButton(
                                     onClick = { dialParent(parentPhone) },
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(0.9f).height(52.dp)
+                                    modifier = Modifier.weight(0.9f).heightIn(min = 52.dp)
                                 ) {
                                     Text("📞 Llamar", fontWeight = FontWeight.Bold, color = teal)
                                 }
@@ -316,6 +322,7 @@ class BuscarMalliActivity : ComponentActivity() {
                         }
                     }
                 }
+            }
             }
         }
     }

@@ -5,16 +5,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
  * Paleta institucional seria y de alta confianza (WCAG AAA) — MALLI 1.0.
- * Cero arcoíris saturados: fondo porcelana, tarjetas blancas con bordes finos,
- * Azul Marino Pizarra (#1B365D), Verde Bosque (#1D6352) y Carmesí (#9E2226) solo para emergencias.
+ * Incluye normalización responsiva de escala de fuente (LocalDensity) para que en teléfonos
+ * donde ya subieron al máximo la letra del sistema (ej. Galaxy A51) ningún botón ni texto se corte.
  */
 object MalliColors {
     val ScreenBg = Color(0xFFF5F7FA)
@@ -94,13 +98,23 @@ fun MalliTheme(
         )
     }
 
-    MaterialTheme(
-        colorScheme = scheme,
-        content = content
+    // MALLI ya usa tipografía grande nativa (16-26sp): acotamos fontScale extremo del sistema (ej. 1.8x en Samsung)
+    // para que las letras se vean grandes, claras y proporcionadas sin cortarse jamás.
+    val currentDensity = LocalDensity.current
+    val normalizedDensity = Density(
+        density = currentDensity.density,
+        fontScale = currentDensity.fontScale.coerceIn(1.0f, 1.18f)
     )
+
+    CompositionLocalProvider(LocalDensity provides normalizedDensity) {
+        MaterialTheme(
+            colorScheme = scheme,
+            content = content
+        )
+    }
 }
 
-/** Barra superior estándar en todas las sub-pantallas: Volver al Inicio + Ayuda hablada. */
+/** Barra superior estándar en todas las sub-pantallas: Volver al Inicio + Ayuda hablada (100% responsiva). */
 @Composable
 fun MalliSubScreenHeader(
     title: String,
@@ -110,41 +124,54 @@ fun MalliSubScreenHeader(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
             horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             OutlinedButton(
                 onClick = onBack,
                 shape = RoundedCornerShape(12.dp),
                 border = BorderStroke(1.5.dp, MalliColors.Navy),
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
                 modifier = Modifier
-                    .weight(1f)
-                    .height(54.dp)
+                    .weight(1.35f)
+                    .fillMaxHeight()
+                    .heightIn(min = 52.dp)
             ) {
                 Text(
                     "← Volver al Inicio",
-                    fontSize = (17f * fontBump).sp,
+                    fontSize = (16f * fontBump).sp,
                     fontWeight = FontWeight.Bold,
-                    color = MalliColors.Navy
+                    color = MalliColors.Navy,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
                 )
             }
             FilledTonalButton(
                 onClick = onHelp,
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.height(54.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                modifier = Modifier
+                    .weight(0.75f)
+                    .fillMaxHeight()
+                    .heightIn(min = 52.dp)
             ) {
                 Text(
                     "❓ Ayuda",
                     fontSize = (15f * fontBump).sp,
                     fontWeight = FontWeight.SemiBold,
-                    color = MalliColors.Navy
+                    color = MalliColors.Navy,
+                    textAlign = TextAlign.Center,
+                    maxLines = 2
                 )
             }
         }
         Text(
             text = title,
-            fontSize = (22f * fontBump).sp,
+            fontSize = (21f * fontBump).sp,
             fontWeight = FontWeight.Bold,
+            lineHeight = (26f * fontBump).sp,
             color = MaterialTheme.colorScheme.onBackground
         )
     }

@@ -175,7 +175,7 @@ fun PersistentAlertScreen(
                         onClick = { silenceAndAnnounce(byLift = false) },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(14.dp),
-                        modifier = Modifier.fillMaxWidth().height(62.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp)
                     ) {
                         Text(
                             "🔇 Silenciar sonido y escuchar",
@@ -188,7 +188,7 @@ fun PersistentAlertScreen(
                         onClick = { onSpeak(alert.spokenMessage) },
                         shape = RoundedCornerShape(14.dp),
                         border = BorderStroke(1.5.dp, MalliColors.Navy),
-                        modifier = Modifier.fillMaxWidth().height(54.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
                     ) {
                         Text(
                             "🔊 Repetir en voz alta",
@@ -206,7 +206,7 @@ fun PersistentAlertScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(66.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 66.dp)
                 ) {
                     Text(
                         primaryButtonText,
@@ -221,7 +221,7 @@ fun PersistentAlertScreen(
                         onSnooze10Min()
                     },
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 ) {
                     Text(
                         "⏱️ Recuérdame otra vez en 10 minutos",

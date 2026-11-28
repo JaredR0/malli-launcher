@@ -129,7 +129,7 @@ fun MagnifierScreen(
                     onClick = { torchOn = !torchOn },
                     colors = ButtonDefaults.buttonColors(containerColor = if (torchOn) MalliColors.Teal else MalliColors.Navy),
                     shape = RoundedCornerShape(14.dp),
-                    modifier = Modifier.fillMaxWidth().height(58.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
                 ) {
                     Text(
                         if (torchOn) "🔦 Apagar Luz de Lupa" else "🔦 Encender Luz para leer mejor",

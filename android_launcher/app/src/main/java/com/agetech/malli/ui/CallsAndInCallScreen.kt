@@ -112,7 +112,7 @@ fun CallsAndInCallScreen(
                             onClick = { MalliInCallService.answerIncomingCall(withSpeaker = true) },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().height(68.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 68.dp)
                         ) {
                             Text("🟢 CONTESTAR (Toca aquí)", fontSize = (20f * fontBump).sp, fontWeight = FontWeight.Bold)
                         }
@@ -120,7 +120,7 @@ fun CallsAndInCallScreen(
                             onClick = { MalliInCallService.rejectOrHangUp() },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().height(58.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
                         ) {
                             Text("🔴 NO CONTESTAR", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
                         }
@@ -146,7 +146,7 @@ fun CallsAndInCallScreen(
                                 containerColor = if (liveCall.speakerOn) MalliColors.Teal else Color(0xFF475569)
                             ),
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().height(64.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                         ) {
                             Text(
                                 if (liveCall.speakerOn) "📢 ALTAVOZ: ACTIVADO" else "📢 PONER EN ALTAVOZ",
@@ -158,7 +158,7 @@ fun CallsAndInCallScreen(
                             onClick = onVolumeUp,
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().height(58.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
                         ) {
                             Text("🔊 Subir Volumen", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
                         }
@@ -166,7 +166,7 @@ fun CallsAndInCallScreen(
                             onClick = { MalliInCallService.rejectOrHangUp() },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
                             shape = RoundedCornerShape(14.dp),
-                            modifier = Modifier.fillMaxWidth().height(64.dp)
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                         ) {
                             Text("🔴 COLGAR LLAMADA", fontSize = (19f * fontBump).sp, fontWeight = FontWeight.Bold)
                         }
@@ -198,7 +198,7 @@ fun CallsAndInCallScreen(
             onClick = { showDialpad = !showDialpad },
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.5.dp, MalliColors.Navy),
-            modifier = Modifier.fillMaxWidth().height(54.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
         ) {
             Text(
                 if (showDialpad) "Ocultar teclado numérico" else "🔢 Marcar un número nuevo (Teclado)",
@@ -212,7 +212,7 @@ fun CallsAndInCallScreen(
             onClick = { showRingtonePicker = true },
             shape = RoundedCornerShape(12.dp),
             border = BorderStroke(1.5.dp, MalliColors.Teal),
-            modifier = Modifier.fillMaxWidth().height(54.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
         ) {
             val activeTone = MalliRingtonePlayer.findOption(selectedRingtoneId)
             Text(
@@ -259,7 +259,7 @@ fun CallsAndInCallScreen(
                                         }
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f).height(58.dp)
+                                    modifier = Modifier.weight(1f).heightIn(min = 58.dp)
                                 ) {
                                     Text(k, fontSize = if (k == "Borrar") 15.sp else 22.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                                 }
@@ -275,7 +275,7 @@ fun CallsAndInCallScreen(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(56.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp)
                         ) {
                             Text("📞 Llamar", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
                         }
@@ -288,7 +288,7 @@ fun CallsAndInCallScreen(
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(56.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 56.dp)
                         ) {
                             Text("+ Guardar", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                         }
@@ -322,7 +322,7 @@ fun CallsAndInCallScreen(
                             onClick = { onPlacePhoneCall(c.phone, c.name, false) },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(54.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 54.dp)
                         ) {
                             Text("📞 Llamar", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
                         }
@@ -330,7 +330,7 @@ fun CallsAndInCallScreen(
                             onClick = { onPlaceWhatsAppVideo(c) },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).height(54.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 54.dp)
                         ) {
                             Text("📹 Video", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
                         }

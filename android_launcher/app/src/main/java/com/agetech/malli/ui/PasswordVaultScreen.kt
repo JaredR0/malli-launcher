@@ -132,7 +132,7 @@ fun PasswordVaultScreen(
                                         }
                                     },
                                     shape = RoundedCornerShape(12.dp),
-                                    modifier = Modifier.weight(1f).height(60.dp)
+                                    modifier = Modifier.weight(1f).heightIn(min = 60.dp)
                                 ) {
                                     Text(
                                         text = key,
@@ -165,7 +165,7 @@ fun PasswordVaultScreen(
                 onClick = { showAddDialog = true },
                 colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                 shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth().height(56.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
             ) {
                 Text("+ Guardar nueva contraseña", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
             }
@@ -211,7 +211,7 @@ fun PasswordVaultScreen(
                                 OutlinedButton(
                                     onClick = { revealedId = if (isRevealed) null else item.id },
                                     shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f).height(50.dp)
+                                    modifier = Modifier.weight(1f).heightIn(min = 50.dp)
                                 ) {
                                     Text(
                                         if (isRevealed) "🙈 Ocultar" else "👁️ Ver letras",
@@ -227,7 +227,7 @@ fun PasswordVaultScreen(
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                                     shape = RoundedCornerShape(10.dp),
-                                    modifier = Modifier.weight(1f).height(50.dp)
+                                    modifier = Modifier.weight(1f).heightIn(min = 50.dp)
                                 ) {
                                     Text("📋 Copiar", fontWeight = FontWeight.Bold)
                                 }

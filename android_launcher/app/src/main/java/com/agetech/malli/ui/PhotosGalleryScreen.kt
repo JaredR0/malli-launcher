@@ -126,7 +126,7 @@ fun PhotosGalleryScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(54.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
                     ) {
                         Text("💬 Enviar por WhatsApp", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
@@ -137,7 +137,7 @@ fun PhotosGalleryScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(54.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
                     ) {
                         Text("✉️ Enviar por Messenger", fontSize = 17.sp, fontWeight = FontWeight.Bold)
                     }
@@ -201,7 +201,7 @@ private fun PhotoFeedCard(
                 onClick = onShare,
                 colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                 shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().height(54.dp)
+                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
             ) {
                 Text("📤 Compartir esta foto", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
             }

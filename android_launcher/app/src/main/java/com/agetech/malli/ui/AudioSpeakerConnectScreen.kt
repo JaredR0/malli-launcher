@@ -104,7 +104,7 @@ fun AudioSpeakerConnectScreen(
                                 },
                                 colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.fillMaxWidth().height(52.dp)
+                                modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                             ) {
                                 Text("✅ Conectar aquí", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
                             }
@@ -122,7 +122,7 @@ fun AudioSpeakerConnectScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(56.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                 ) {
                     Text("🔎 Buscar bocina o audífonos nuevos", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
                 }
@@ -130,7 +130,7 @@ fun AudioSpeakerConnectScreen(
                 OutlinedButton(
                     onClick = { refreshAudioDevices() },
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().height(52.dp)
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                 ) {
                     Text("🔄 Volver a revisar", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                 }

@@ -5,6 +5,7 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.Settings
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,8 @@ import com.agetech.malli.BuildConfig
 import com.agetech.malli.data.EncryptedVaultRepository
 import com.agetech.malli.data.FamilyContact
 import com.agetech.malli.data.PilotTelemetryExporter
+import com.agetech.malli.security.DnsShieldVpnService
+import com.agetech.malli.security.MalliGuardianAccessibilityService
 import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.ui.theme.MalliColors
 import com.agetech.malli.ui.theme.MalliSubScreenHeader
@@ -29,9 +32,7 @@ import java.util.UUID
 
 /**
  * Ajustes de Familia (protegido por Clave Familiar de 4 dígitos, por defecto 1234).
- * Permite configurar número propio, dirección de casa, tamaño de letra, tema visual,
- * velocidad de voz, modo práctica SOS, contactos, reabrir configuración inicial,
- * exportar métricas anónimas del piloto y buscar actualizaciones OTA de MALLI.
+ * Incluye también las protecciones avanzadas opcionales para no abrumar al abrir la app por primera vez.
  */
 @Composable
 fun FamilySettingsScreen(
@@ -40,7 +41,10 @@ fun FamilySettingsScreen(
     contacts: List<FamilyContact>,
     onSettingsChanged: () -> Unit,
     onContactsChanged: (List<FamilyContact>) -> Unit,
-    onReopenInitialSetup: () -> Unit,
+    onRequestBasicPermissions: () -> Unit,
+    onRequestHomeRole: () -> Unit,
+    onRequestDialerRole: () -> Unit,
+    onRequestVpnShield: () -> Unit,
     onSpeak: (String) -> Unit,
     onBack: () -> Unit,
     onHelp: () -> Unit
@@ -116,7 +120,7 @@ fun FamilySettingsScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(54.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
                     ) {
                         Text("Entrar a Ajustes de Familia", fontWeight = FontWeight.Bold)
                     }
@@ -145,7 +149,7 @@ fun FamilySettingsScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                     ) {
                         Text("Guardar datos personales", fontWeight = FontWeight.Bold)
                     }
@@ -292,7 +296,7 @@ fun FamilySettingsScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                     ) {
                         Text("+ Guardar contacto familiar", fontWeight = FontWeight.Bold)
                     }
@@ -349,7 +353,7 @@ fun FamilySettingsScreen(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
                             Text("Guardar", fontWeight = FontWeight.Bold)
                         }
@@ -360,10 +364,101 @@ fun FamilySettingsScreen(
                                 onSpeak("Código copiado.")
                             },
                             shape = RoundedCornerShape(10.dp),
-                            modifier = Modifier.weight(1f).height(48.dp)
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
                             Text("📋 Copiar código", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                         }
+                    }
+                }
+            }
+
+            // Protecciones avanzadas opcionales (con estado en vivo — no molestan al abrir la app)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.Border),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                val homeOk = isHomeRoleHeld(context)
+                val dialerOk = isDialerRoleHeld(context)
+                val vpnOk = DnsShieldVpnService.isRunning.get()
+                val overlayOk = Settings.canDrawOverlays(context)
+                val accOk = MalliGuardianAccessibilityService.instance != null
+                val writeOk = Settings.System.canWrite(context)
+
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("🛡️ Protecciones avanzadas (Opcional)", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    Text(
+                        "Activa solo lo que necesites una única vez. Los botones de arriba abren directo el permiso con 1 toque.",
+                        fontSize = 13.sp,
+                        color = MalliColors.InkMuted
+                    )
+                    OutlinedButton(
+                        onClick = onRequestBasicPermissions,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text("📱 Permisos básicos (Llamadas, SMS, Cámara, Ubicación)", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    }
+                    OutlinedButton(
+                        onClick = onRequestHomeRole,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(if (homeOk) "✅ Pantalla de inicio MALLI activa" else "🏠 Poner MALLI como pantalla de inicio", fontWeight = FontWeight.Bold, color = if (homeOk) MalliColors.Teal else MalliColors.Navy)
+                    }
+                    OutlinedButton(
+                        onClick = onRequestDialerRole,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(if (dialerOk) "✅ Llamadas en 1 toque activas" else "📞 Activar llamadas en 1 toque y Altavoz", fontWeight = FontWeight.Bold, color = if (dialerOk) MalliColors.Teal else MalliColors.Navy)
+                    }
+                    OutlinedButton(
+                        onClick = onRequestVpnShield,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(if (vpnOk) "✅ Escudo silencioso de anuncios activo" else "🛡️ Encender escudo silencioso de anuncios", fontWeight = FontWeight.Bold, color = if (vpnOk) MalliColors.Teal else MalliColors.Navy)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:${context.packageName}"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            } catch (_: Exception) {}
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(if (overlayOk) "✅ Llamadas grandes sobre YouTube activas" else "📺 Llamadas grandes encima de YouTube", fontWeight = FontWeight.Bold, color = if (overlayOk) MalliColors.Teal else MalliColors.Navy)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } catch (_: Exception) {}
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(if (accOk) "✅ YouTube pantalla completa por voz activo" else "⛶ Agrandar YouTube por voz y cuidar Historias", fontWeight = FontWeight.Bold, color = if (accOk) MalliColors.Teal else MalliColors.Navy)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                context.startActivity(
+                                    Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            } catch (_: Exception) {}
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                    ) {
+                        Text(if (writeOk) "✅ Brillo por voz y pantalla 90 s activos" else "☀️ Brillo por voz y pantalla 90 segundos", fontWeight = FontWeight.Bold, color = if (writeOk) MalliColors.Teal else MalliColors.Navy)
                     }
                 }
             }
@@ -388,21 +483,14 @@ fun FamilySettingsScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(52.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
                     ) {
                         Text("🔄 Buscar actualización de MALLI", fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
-                        onClick = onReopenInitialSetup,
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
-                    ) {
-                        Text("🛠️ Volver a abrir Configuración de Permisos", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
-                    }
-                    OutlinedButton(
                         onClick = { PilotTelemetryExporter(repo).shareTelemetryReport(context) },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(50.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                     ) {
                         Text("📊 Exportar métricas anónimas (Estudio Piloto)", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                     }

@@ -108,14 +108,14 @@ fun GoogleSafeBrowserScreen(
                         onClick = { navigateSafely(query) },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1.2f).height(52.dp)
+                        modifier = Modifier.weight(1.2f).heightIn(min = 52.dp)
                     ) {
                         Text("🔎 Buscar", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
                     }
                     OutlinedButton(
                         onClick = { showSavePassDialog = true },
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1f).height(52.dp)
+                        modifier = Modifier.weight(1f).heightIn(min = 52.dp)
                     ) {
                         Text("🔑 Guardar clave", fontSize = (14f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                     }
@@ -146,7 +146,7 @@ fun GoogleSafeBrowserScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                         shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
                         Text("Regresar a Google seguro", fontWeight = FontWeight.Bold)
                     }

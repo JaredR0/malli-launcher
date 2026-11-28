@@ -165,7 +165,7 @@ fun DoctorModuleScreen(
             onClick = { showForm = !showForm },
             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
             shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().height(58.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
         ) {
             Text(
                 if (showForm) "Ocultar formulario del médico" else "🩺 Soy el Médico: Cargar receta en este teléfono",
@@ -294,7 +294,7 @@ fun DoctorModuleScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().height(56.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                     ) {
                         Text("✅ Guardar receta y activar recordatorios", fontWeight = FontWeight.Bold)
                     }
@@ -306,7 +306,7 @@ fun DoctorModuleScreen(
         OutlinedButton(
             onClick = { showQr = !showQr },
             shape = RoundedCornerShape(12.dp),
-            modifier = Modifier.fillMaxWidth().height(52.dp)
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) {
             Text(
                 if (showQr) "Ocultar Código QR para computadora" else "📱 Mostrar Código QR (para cargar desde computadora)",
