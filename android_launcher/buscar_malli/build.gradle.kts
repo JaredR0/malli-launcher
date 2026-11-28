@@ -12,10 +12,21 @@ android {
         applicationId = "com.agetech.buscarmalli"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 3
+        versionName = "1.0.2"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+    }
+
+    signingConfigs {
+        create("malliRelease") {
+            val ksPath = System.getenv("MALLI_KEYSTORE_PATH")
+                ?: "${System.getProperty("user.home")}/.android/malli-release.keystore"
+            storeFile = file(ksPath)
+            storePassword = System.getenv("MALLI_KEYSTORE_PASS") ?: "malli2026"
+            keyAlias = System.getenv("MALLI_KEY_ALIAS") ?: "malli"
+            keyPassword = System.getenv("MALLI_KEY_PASS") ?: "malli2026"
+        }
     }
 
     buildTypes {
@@ -26,7 +37,8 @@ android {
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
             )
-            signingConfig = signingConfigs.getByName("debug")
+            val ks = signingConfigs.getByName("malliRelease")
+            signingConfig = if (ks.storeFile?.exists() == true) ks else signingConfigs.getByName("debug")
         }
         debug {
             isMinifyEnabled = false

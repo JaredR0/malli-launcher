@@ -31,24 +31,25 @@ jobs:
         id: cache-keystore
         uses: actions/cache@v4
         with:
-          path: ~/.android/debug.keystore
-          key: malli-signing-keystore-v1
+          path: ~/.android/malli-release.keystore
+          key: malli-permanent-release-keystore-v2
 
-      - name: Generar keystore local si no existe en caché
-        if: steps.cache-keystore.outputs.cache-hit != 'true'
+      - name: Generar keystore persistente si no existe en caché
         run: |
           mkdir -p ~/.android
-          if [ ! -f ~/.android/debug.keystore ]; then
-            keytool -genkey -v \
-              -keystore ~/.android/debug.keystore \
-              -storepass android \
-              -alias androiddebugkey \
-              -keypass android \
+          if [ ! -f ~/.android/malli-release.keystore ]; then
+            keytool -genkeypair -v \
+              -storetype PKCS12 \
+              -keystore ~/.android/malli-release.keystore \
+              -storepass malli2026 \
+              -alias malli \
+              -keypass malli2026 \
               -keyalg RSA \
               -keysize 2048 \
               -validity 10000 \
               -dname "CN=MALLI Launcher,O=AgeTech,C=MX"
           fi
+          ls -lh ~/.android/malli-release.keystore
 
       - name: Configurar Gradle 8.7
         uses: gradle/actions/setup-gradle@v4
@@ -57,16 +58,25 @@ jobs:
 
       - name: Ejecutar pruebas unitarias y compilar MALLI 1.0 + Buscar MALLI
         working-directory: android_launcher
+        env:
+          MALLI_KEYSTORE_PATH: /home/runner/.android/malli-release.keystore
         run: |
           gradle :app:testDebugUnitTest :buscar_malli:testDebugUnitTest :app:assembleRelease :buscar_malli:assembleRelease \
             -PmalliOtaUrl="https://github.com/${{ github.repository }}/releases/latest/download/malli-launcher.apk" \
             --no-daemon --stacktrace
 
-      - name: Preparar archivos malli-launcher.apk y buscar-malli.apk
+      - name: Preparar y verificar firma permanente de ambos APKs
         run: |
           mkdir -p dist
           cp android_launcher/app/build/outputs/apk/release/app-release.apk dist/malli-launcher.apk
           cp android_launcher/buscar_malli/build/outputs/apk/release/buscar_malli-release.apk dist/buscar-malli.apk
+          python3 -c '
+          for f in ["dist/malli-launcher.apk", "dist/buscar-malli.apk"]:
+              data = open(f, "rb").read()
+              idx = data.find(b"APK Sig Block 42")
+              assert idx != -1 and b"MALLI Launcher" in data[max(0, idx-8192):idx+16], f"Firma persistente ausente en {f}"
+              print("VERIFIED_PERSISTENT_SIGNING:", f)
+          '
           ls -lh dist/
 
       - name: Guardar copia de ambos APKs como artefacto
