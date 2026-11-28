@@ -2,10 +2,12 @@ package com.agetech.malli.system
 
 import android.content.Intent
 import android.os.Build
+import android.provider.Settings
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
 import android.telecom.VideoProfile
+import androidx.core.content.ContextCompat
 import com.agetech.malli.MainLauncherActivity
 import com.agetech.malli.data.EncryptedVaultRepository
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -36,12 +38,14 @@ class MalliInCallService : InCallService() {
 
         fun answerIncomingCall(withSpeaker: Boolean = true) {
             MalliRingtonePlayer.stop()
+            serviceInstance?.hideIncomingCallOverlay()
             activeCall?.answer(VideoProfile.STATE_AUDIO_ONLY)
             if (withSpeaker) setSpeakerphone(true)
         }
 
         fun rejectOrHangUp() {
             MalliRingtonePlayer.stop()
+            serviceInstance?.hideIncomingCallOverlay()
             val c = activeCall ?: return
             val st = getCallStateCompat(c)
             if (st == Call.STATE_RINGING) {
@@ -78,6 +82,7 @@ class MalliInCallService : InCallService() {
         override fun onStateChanged(call: Call, state: Int) {
             if (state != Call.STATE_RINGING) {
                 MalliRingtonePlayer.stop()
+                hideIncomingCallOverlay()
             }
             if (state == Call.STATE_ACTIVE) wasAnswered = true
             updateLiveState(call, state)
@@ -106,8 +111,18 @@ class MalliInCallService : InCallService() {
         updateLiveState(call, st)
 
         if (st == Call.STATE_RINGING) {
-            val toneId = EncryptedVaultRepository(applicationContext).selectedRingtoneId
-            MalliRingtonePlayer.startRinging(applicationContext, toneId)
+            val repo = EncryptedVaultRepository(applicationContext)
+            MalliRingtonePlayer.startRinging(applicationContext, repo.selectedRingtoneId)
+
+            val rawNumber = call.details?.handle?.schemeSpecificPart ?: "Número desconocido"
+            val matched = repo.getContacts().firstOrNull {
+                it.phone.length >= 7 && rawNumber.endsWith(it.phone.takeLast(7))
+            }
+            // Mostrar SIEMPRE superposición a pantalla completa (evita mini-notificación trabada encima de YouTube horizontal)
+            showIncomingCallOverlay(
+                callerName = matched?.name ?: rawNumber,
+                isKnown = matched != null
+            )
         }
 
         // Traer la ventana simplificada de MALLI al frente para contestar en 1 solo toque
@@ -121,10 +136,35 @@ class MalliInCallService : InCallService() {
     override fun onCallRemoved(call: Call) {
         super.onCallRemoved(call)
         MalliRingtonePlayer.stop()
+        hideIncomingCallOverlay()
         call.unregisterCallback(callCallback)
         if (activeCall == call) {
             activeCall = null
             _liveCall.value = null
+        }
+    }
+
+    private fun showIncomingCallOverlay(callerName: String, isKnown: Boolean) {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val intent = Intent(this, MalliOverlayService::class.java).apply {
+                action = MalliOverlayService.ACTION_SHOW_INCOMING_CALL_OVERLAY
+                putExtra(MalliOverlayService.EXTRA_CALLER_NAME, callerName)
+                putExtra(MalliOverlayService.EXTRA_CALLER_KNOWN, isKnown)
+            }
+            ContextCompat.startForegroundService(this, intent)
+        } catch (_: Exception) {
+        }
+    }
+
+    fun hideIncomingCallOverlay() {
+        if (!Settings.canDrawOverlays(this)) return
+        try {
+            val intent = Intent(this, MalliOverlayService::class.java).apply {
+                action = MalliOverlayService.ACTION_HIDE_INCOMING_CALL_OVERLAY
+            }
+            startService(intent)
+        } catch (_: Exception) {
         }
     }
 
@@ -137,6 +177,7 @@ class MalliInCallService : InCallService() {
 
     override fun onDestroy() {
         MalliRingtonePlayer.stop()
+        hideIncomingCallOverlay()
         serviceInstance = null
         super.onDestroy()
     }

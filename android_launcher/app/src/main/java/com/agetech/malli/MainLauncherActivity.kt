@@ -40,6 +40,7 @@ import com.agetech.malli.data.PasswordVaultItem
 import com.agetech.malli.data.PersonalAlarmItem
 import com.agetech.malli.data.PilotTelemetryExporter
 import com.agetech.malli.security.DnsShieldVpnService
+import com.agetech.malli.security.MalliGuardianAccessibilityService
 import com.agetech.malli.system.MalliInCallService
 import com.agetech.malli.system.MalliOverlayService
 import com.agetech.malli.system.MalliRingtonePlayer
@@ -231,6 +232,10 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         if (intent.getBooleanExtra("open_live_call", false)) {
             currentRouteState.value = "calls"
         }
+        if (intent.getBooleanExtra("open_voice_assistant", false)) {
+            voiceDialogOpen.value = true
+            launchVoiceRecognizer()
+        }
         if (intent.getBooleanExtra("open_persistent_alert", false) || intent.getBooleanExtra("open_med_reminder", false)) {
             val kind = intent.getStringExtra(MedicationAlarmReceiver.EXTRA_ALERT_KIND)
                 ?: MedicationAlarmReceiver.KIND_MEDICATION
@@ -283,7 +288,8 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Manifest.permission.RECORD_AUDIO,
             Manifest.permission.ACCESS_FINE_LOCATION,
             Manifest.permission.ACCESS_COARSE_LOCATION,
-            Manifest.permission.RECEIVE_SMS
+            Manifest.permission.RECEIVE_SMS,
+            Manifest.permission.SEND_SMS
         )
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
@@ -322,11 +328,12 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun showFloatingOverlayPill() {
+    private fun showFloatingOverlayPill(isYouTube: Boolean = false) {
         if (!Settings.canDrawOverlays(this)) return
         try {
             val svc = Intent(this, MalliOverlayService::class.java).apply {
                 action = MalliOverlayService.ACTION_SHOW_HOME_PILL
+                putExtra(MalliOverlayService.EXTRA_IS_YOUTUBE, isYouTube)
             }
             ContextCompat.startForegroundService(this, svc)
         } catch (_: Exception) {
@@ -347,8 +354,8 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun launchExternalAppWithPill(packageName: String, friendlyName: String) {
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         if (launch != null) {
-            showFloatingOverlayPill()
-            speak("Abriendo $friendlyName. Cuando quieras volver, toca el botón azul arriba que dice Volver a MALLI.")
+            showFloatingOverlayPill(isYouTube = packageName == "com.google.android.youtube")
+            speak("Abriendo $friendlyName. Cuando quieras volver, toca el botón verde arriba para regresar a MALLI.")
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(launch)
         } else {
@@ -394,8 +401,8 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun openYouTubeSearch(query: String) {
         val q = query.trim().ifBlank { "Boleros clásicos" }
         habits.recordMusicPreference(q)
-        showFloatingOverlayPill()
-        speak("Buscando $q en YouTube.")
+        showFloatingOverlayPill(isYouTube = true)
+        speak("Buscando $q en YouTube. Si quieres ver el video más grande y acostado, toca Agrandar arriba o dime Malli agranda la imagen.")
         val intent = Intent(
             Intent.ACTION_VIEW,
             Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")
@@ -489,6 +496,22 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             is VoiceCommandProcessor.CommandAction.SearchYouTube -> {
                 voiceDialogOpen.value = false
                 openYouTubeSearch(action.query)
+            }
+            is VoiceCommandProcessor.CommandAction.ToggleYouTubeFullscreen -> {
+                voiceDialogOpen.value = false
+                val ytLaunch = packageManager.getLaunchIntentForPackage("com.google.android.youtube")
+                if (ytLaunch != null) {
+                    showFloatingOverlayPill(isYouTube = true)
+                    ytLaunch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_REORDER_TO_FRONT)
+                    try { startActivity(ytLaunch) } catch (_: Exception) {}
+                }
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    val ok = MalliGuardianAccessibilityService.toggleYouTubeFullscreen(action.expand)
+                    if (!ok) {
+                        speak("Pide a tu familia activar Accesibilidad de MALLI para agrandar YouTube automáticamente.")
+                    }
+                }, 480L)
+                speak(if (action.expand) "Agrandando el video en pantalla completa." else "Volviendo al tamaño normal.")
             }
             is VoiceCommandProcessor.CommandAction.SearchGoogle -> {
                 googleQueryState.value = action.query

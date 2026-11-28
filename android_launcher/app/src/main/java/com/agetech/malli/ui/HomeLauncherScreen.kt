@@ -52,21 +52,7 @@ fun HomeLauncherScreen(
             .padding(horizontal = 16.dp, vertical = 12.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Banner tranquilo de protección
-        Surface(
-            color = MalliColors.SafeBg,
-            shape = RoundedCornerShape(12.dp),
-            border = BorderStroke(1.5.dp, MalliColors.SafeBorder),
-            modifier = Modifier.fillMaxWidth()
-        ) {
-            Text(
-                text = "🛡️ Protegido · $blockedCount anuncios y engaños detenidos",
-                color = MalliColors.SafeInk,
-                fontSize = (15f * fontBump).sp,
-                fontWeight = FontWeight.SemiBold,
-                modifier = Modifier.padding(horizontal = 12.dp, vertical = 10.dp)
-            )
-        }
+        // Protección silenciosa en segundo plano (sin avisos ni contadores arriba para mantener calma visual)
 
         // Medidores claros
         Row(

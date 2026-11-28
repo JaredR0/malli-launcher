@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Descargar MALLI 1.0 para Android</title>
+  <title>Descargar MALLI 1.0 y Buscar MALLI para Android</title>
   <style>
     :root {
       --bg: #f5f7fa;
@@ -27,7 +27,7 @@
       padding: 24px 16px 48px;
     }
     .container {
-      max-width: 560px;
+      max-width: 920px;
       margin: 0 auto;
       display: flex;
       flex-direction: column;
@@ -44,23 +44,20 @@
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 60px;
-      height: 60px;
+      width: 58px;
+      height: 58px;
       border-radius: 16px;
       background: rgba(255, 255, 255, 0.16);
-      font-size: 30px;
+      font-size: 28px;
       font-weight: 800;
       margin-bottom: 10px;
     }
-    h1 {
-      margin: 0 0 6px;
-      font-size: 26px;
-      font-weight: 800;
-    }
-    .hero p {
-      margin: 0;
-      color: rgba(255, 255, 255, 0.88);
-      font-size: 16px;
+    h1 { margin: 0 0 6px; font-size: 26px; font-weight: 800; }
+    .hero p { margin: 0; color: rgba(255, 255, 255, 0.88); font-size: 16px; }
+    .grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+      gap: 18px;
     }
     .card {
       background: var(--card);
@@ -68,7 +65,20 @@
       border-radius: 18px;
       padding: 20px;
       text-align: center;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
     }
+    .pill {
+      display: inline-block;
+      padding: 4px 12px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 800;
+      margin-bottom: 8px;
+    }
+    .pill-navy { background: #e8eff8; color: var(--navy); }
+    .pill-teal { background: var(--safe-bg); color: var(--safe-ink); }
     .qr-box {
       display: inline-flex;
       justify-content: center;
@@ -87,17 +97,21 @@
       background: var(--teal);
       color: #ffffff;
       text-decoration: none;
-      font-size: 20px;
+      font-size: 18px;
       font-weight: 800;
-      padding: 18px 16px;
+      padding: 16px 14px;
       border-radius: 14px;
-      margin-top: 12px;
-      box-shadow: 0 4px 14px rgba(29, 99, 82, 0.25);
+      margin-top: auto;
+      box-shadow: 0 4px 14px rgba(29, 99, 82, 0.22);
+    }
+    .btn-navy {
+      background: var(--navy);
+      box-shadow: 0 4px 14px rgba(27, 54, 93, 0.22);
     }
     .btn-download:hover { filter: brightness(1.06); }
     .direct-url {
       margin-top: 10px;
-      font-size: 12px;
+      font-size: 11px;
       color: var(--muted);
       word-break: break-all;
     }
@@ -106,6 +120,7 @@
       display: flex;
       flex-direction: column;
       gap: 12px;
+      width: 100%;
     }
     .step {
       display: flex;
@@ -117,8 +132,8 @@
     }
     .step-num {
       flex-shrink: 0;
-      width: 32px;
-      height: 32px;
+      width: 30px;
+      height: 30px;
       border-radius: 999px;
       background: var(--navy);
       color: #ffffff;
@@ -142,51 +157,65 @@
   <main class="container">
     <section class="hero">
       <div class="badge">M</div>
-      <h1>MALLI 1.0 para Android</h1>
-      <p>Launcher Personal y Protector para Adultos Mayores · Descarga directa sin cables</p>
+      <h1>Ecosistema MALLI 1.0 para Android</h1>
+      <p>Dos aplicaciones listas para descargar por Código QR: una para el Adulto Mayor y otra para el Hijo / Familiar</p>
+    </section>
+
+    <section class="grid">
+      <!-- QR 1: MALLI 1.0 (ADULTO MAYOR) -->
+      <article class="card">
+        <span class="pill pill-navy">1. TELÉFONO DEL ADULTO MAYOR</span>
+        <h2 style="margin:0 0 6px; color:var(--navy); font-size:21px;">📱 MALLI 1.0 (Launcher)</h2>
+        <p style="margin:0; color:var(--muted); font-size:14px;">
+          Escanea este QR con el teléfono de tu papá o mamá (ej. Galaxy A51). Incluye llamadas en 1 toque sobre cualquier video, 3 timbres integrados, pastillas con levantar para silenciar y YouTube en pantalla completa por voz.
+        </p>
+        <div id="qr-malli" class="qr-box" aria-label="Código QR de descarga MALLI 1.0"></div>
+        <a id="btn-malli" class="btn-download" href="#">⬇️ Descargar MALLI 1.0 (.apk)</a>
+        <div id="url-malli" class="direct-url"></div>
+      </article>
+
+      <!-- QR 2: BUSCAR MALLI (HIJO / FAMILIAR) -->
+      <article class="card">
+        <span class="pill pill-teal">2. TELÉFONO DEL HIJO / FAMILIAR</span>
+        <h2 style="margin:0 0 6px; color:var(--teal); font-size:21px;">📍 Buscar MALLI (Sin internet)</h2>
+        <p style="margin:0; color:var(--muted); font-size:14px;">
+          Escanea este QR con TU propio teléfono Android. Te permite ver la ubicación GPS y batería de tu familiar aunque su teléfono NO tenga datos móviles ni Wi-Fi (funciona por señal telefónica SMS + satélite GPS).
+        </p>
+        <div id="qr-buscar" class="qr-box" aria-label="Código QR de descarga Buscar MALLI"></div>
+        <a id="btn-buscar" class="btn-download btn-navy" href="#">⬇️ Descargar Buscar MALLI (.apk)</a>
+        <div id="url-buscar" class="direct-url"></div>
+      </article>
     </section>
 
     <section class="card">
-      <h2 style="margin:0 0 6px; color:var(--navy); font-size:20px;">Escanea este Código QR con el teléfono Android</h2>
-      <p style="margin:0; color:var(--muted); font-size:15px;">
-        Apunta la cámara del teléfono Android al cuadro de abajo para descargar el instalador oficial directamente.
-      </p>
-
-      <div id="qr-container" class="qr-box" aria-label="Código QR de descarga MALLI 1.0"></div>
-
-      <a id="download-btn" class="btn-download" href="#">⬇️ Descargar MALLI 1.0 (.apk)</a>
-      <div id="direct-url" class="direct-url"></div>
-    </section>
-
-    <section class="card">
-      <h2 style="margin:0 0 12px; color:var(--navy); font-size:19px;">Instalación en 3 pasos sencillos (2 minutos)</h2>
+      <h2 style="margin:0 0 12px; color:var(--navy); font-size:19px;">Vinculación en 3 pasos sencillos</h2>
       <div class="steps">
         <div class="step">
           <div class="step-num">1</div>
           <div>
-            <strong>Escanea el QR o toca el botón verde</strong><br />
-            El teléfono descargará el archivo <code>malli-launcher.apk</code>. Cuando termine, tócalo para abrirlo.
+            <strong>Instala MALLI 1.0 en el teléfono del adulto mayor</strong><br />
+            Concede permisos básicos (elige <em>"Permitir todo el tiempo"</em> en Ubicación) y activa <em>Mostrar sobre otras apps</em> y <em>Accesibilidad MALLI</em>.
           </div>
         </div>
         <div class="step">
           <div class="step-num">2</div>
           <div>
-            <strong>Permite la instalación por única vez</strong><br />
-            Si Android pregunta <em>"Permitir instalar aplicaciones desconocidas"</em>, activa el interruptor para Chrome y presiona <strong>Instalar</strong>.
+            <strong>Anota el código secreto de 6 dígitos</strong><br />
+            En MALLI mantén presionada 2 s la insignia <strong>M</strong> arriba → <strong>Ajustes de Familia (1234)</strong> → sección <strong>📍 Buscar MALLI</strong>.
           </div>
         </div>
         <div class="step">
           <div class="step-num">3</div>
           <div>
-            <strong>Completa la pantalla de Configuración Familiar</strong><br />
-            Activa los permisos una sola vez, elige <strong>MALLI</strong> como pantalla de inicio y entrégale el teléfono listo a tu familiar.
+            <strong>Instala Buscar MALLI en tu teléfono y vincula el código</strong><br />
+            Escribe el número de teléfono de tu familiar y el código de 6 dígitos. Desde casa solo presiona <strong>"📍 Localizar ahora (Sin datos)"</strong> y verás su punto exacto en el mapa.
           </div>
         </div>
       </div>
     </section>
 
     <div class="safe-note">
-      🛡️ Archivo compilado automáticamente desde el código fuente público en GitHub Actions. En futuras versiones puedes actualizar directo desde Ajustes de Familia dentro de MALLI (Clave inicial: 1234).
+      🛡️ Ambas aplicaciones se compilan automáticamente desde el código fuente público en GitHub Actions. En futuras versiones puedes actualizar MALLI sin cables desde Ajustes de Familia (Clave inicial: 1234).
     </div>
   </main>
 
@@ -203,26 +232,32 @@
           var owner = host.replace(".github.io", "");
           repoPath = owner + "/" + pathParts[0];
         } else {
-          repoPath = "malli-launcher/malli-launcher";
+          repoPath = "JaredR0/malli-launcher";
         }
       }
 
-      var apkUrl = "https://github.com/" + repoPath + "/releases/latest/download/malli-launcher.apk";
-      var btn = document.getElementById("download-btn");
-      var urlBox = document.getElementById("direct-url");
-      var qrBox = document.getElementById("qr-container");
+      var base = "https://github.com/" + repoPath + "/releases/latest/download/";
+      var malliUrl = base + "malli-launcher.apk";
+      var buscarUrl = base + "buscar-malli.apk";
 
-      btn.setAttribute("href", apkUrl);
-      urlBox.textContent = apkUrl;
-
-      if (window.MalliQR && typeof window.MalliQR.createQrSvgElement === "function") {
-        var rendered = window.MalliQR.createQrSvgElement(apkUrl, 6);
-        rendered.svg.style.width = "240px";
-        rendered.svg.style.height = "240px";
-        qrBox.replaceChildren(rendered.svg);
-      } else {
-        qrBox.textContent = "Toca el botón verde de abajo para descargar el instalador.";
+      function mountCard(qrId, btnId, urlId, targetUrl) {
+        var btn = document.getElementById(btnId);
+        var urlBox = document.getElementById(urlId);
+        var qrBox = document.getElementById(qrId);
+        btn.setAttribute("href", targetUrl);
+        urlBox.textContent = targetUrl;
+        if (window.MalliQR && typeof window.MalliQR.createQrSvgElement === "function") {
+          var rendered = window.MalliQR.createQrSvgElement(targetUrl, 6);
+          rendered.svg.style.width = "240px";
+          rendered.svg.style.height = "240px";
+          qrBox.replaceChildren(rendered.svg);
+        } else {
+          qrBox.textContent = "Toca el botón de abajo para descargar el instalador.";
+        }
       }
+
+      mountCard("qr-malli", "btn-malli", "url-malli", malliUrl);
+      mountCard("qr-buscar", "btn-buscar", "url-buscar", buscarUrl);
     })();
   </script>
 </body>

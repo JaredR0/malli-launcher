@@ -1,5 +1,8 @@
 package com.agetech.malli.ui
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
@@ -55,6 +58,9 @@ fun FamilySettingsScreen(
     var sosSim by remember { mutableStateOf(repo.sosSimulationMode) }
     var voiceRate by remember { mutableFloatStateOf(repo.voiceRate) }
     var selectedRingtone by remember { mutableStateOf(repo.selectedRingtoneId) }
+    var locatorEnabled by remember { mutableStateOf(repo.caregiverLocatorEnabled) }
+    var caregiverPhone by remember { mutableStateOf(repo.caregiverAuthorizedPhone) }
+    var locatorCode by remember { mutableStateOf(repo.caregiverLocatorCode) }
 
     var newContactName by remember { mutableStateOf("") }
     var newContactRole by remember { mutableStateOf("Familia") }
@@ -289,6 +295,75 @@ fun FamilySettingsScreen(
                         modifier = Modifier.fillMaxWidth().height(50.dp)
                     ) {
                         Text("+ Guardar contacto familiar", fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+
+            // Protección contra extravío: Buscar MALLI (funciona sin internet vía GPS + SMS)
+            Card(
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                border = BorderStroke(1.5.dp, MalliColors.SafeBorder),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("📍 Buscar MALLI (Localizar sin internet)", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    Text(
+                        "Si tu familiar sale sin datos móviles ni Wi-Fi, el hijo autorizado puede consultar su ubicación por satélite GPS usando la app 'Buscar MALLI' (vía señal celular SMS), sin interrumpir ni asustar al adulto mayor.",
+                        fontSize = 13.sp,
+                        color = MalliColors.InkMuted
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text("Permitir localización familiar autorizada", modifier = Modifier.weight(1f), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                        Switch(checked = locatorEnabled, onCheckedChange = {
+                            locatorEnabled = it
+                            repo.caregiverLocatorEnabled = it
+                            onSettingsChanged()
+                        })
+                    }
+                    OutlinedTextField(
+                        value = caregiverPhone,
+                        onValueChange = { caregiverPhone = it },
+                        label = { Text("Teléfono del hijo/familiar autorizado (opcional)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    OutlinedTextField(
+                        value = locatorCode,
+                        onValueChange = { if (it.length <= 10) locatorCode = it.filter { ch -> ch.isLetterOrDigit() } },
+                        label = { Text("Código secreto para vincular 'Buscar MALLI'") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(
+                            onClick = {
+                                repo.caregiverAuthorizedPhone = caregiverPhone.trim()
+                                repo.caregiverLocatorCode = locatorCode.trim().ifBlank { "123456" }
+                                onSettingsChanged()
+                                onSpeak("Datos de Buscar MALLI guardados.")
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("Guardar", fontWeight = FontWeight.Bold)
+                        }
+                        OutlinedButton(
+                            onClick = {
+                                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                cm?.setPrimaryClip(ClipData.newPlainText("codigo_malli", locatorCode))
+                                onSpeak("Código copiado.")
+                            },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.weight(1f).height(48.dp)
+                        ) {
+                            Text("📋 Copiar código", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                        }
                     }
                 }
             }

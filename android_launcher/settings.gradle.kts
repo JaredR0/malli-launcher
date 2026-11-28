@@ -15,4 +15,4 @@ dependencyResolutionManagement {
 }
 
 rootProject.name = "MalliLauncher"
-include(":app")
+include(":app", ":buscar_malli")

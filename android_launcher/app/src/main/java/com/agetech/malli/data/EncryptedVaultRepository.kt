@@ -84,6 +84,25 @@ class EncryptedVaultRepository(context: Context) {
         get() = prefs.getString("portal_base_url", "http://127.0.0.1:8080") ?: "http://127.0.0.1:8080"
         set(v) = prefs.edit().putString("portal_base_url", v).apply()
 
+    // ---- Protección Familiar contra Extravío (Buscar MALLI sin internet vía SMS + GPS) ----
+    var caregiverLocatorEnabled: Boolean
+        get() = prefs.getBoolean("caregiver_locator_enabled", true)
+        set(v) = prefs.edit().putBoolean("caregiver_locator_enabled", v).apply()
+
+    var caregiverAuthorizedPhone: String
+        get() = prefs.getString("caregiver_authorized_phone", "") ?: ""
+        set(v) = prefs.edit().putString("caregiver_authorized_phone", v).apply()
+
+    var caregiverLocatorCode: String
+        get() {
+            val existing = prefs.getString("caregiver_locator_code", null)
+            if (!existing.isNullOrBlank()) return existing
+            val generated = (100000 + SecureRandom().nextInt(900000)).toString()
+            prefs.edit().putString("caregiver_locator_code", generated).apply()
+            return generated
+        }
+        set(v) = prefs.edit().putString("caregiver_locator_code", v).apply()
+
     // ---- Capa Nivel 1: Recetas Médicas Validadas ----
     fun getClinicalRecords(): List<ClinicalRecord> {
         val raw = prefs.getString("clinical_records_v2", null)

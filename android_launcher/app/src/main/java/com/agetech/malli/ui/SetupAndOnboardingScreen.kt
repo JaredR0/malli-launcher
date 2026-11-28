@@ -58,7 +58,8 @@ fun FamilyInitialSetupScreen(
         )
 
         SetupStepCard(
-            title = "1. Permisos básicos (Llamadas, Fotos, Cámara, Voz, Ubicación)",
+            title = "1. Permisos básicos (Llamadas, SMS, Fotos, Cámara, Voz, Ubicación)",
+            note = "Para que 'Buscar MALLI' funcione sin internet incluso con pantalla apagada, elige 'Permitir todo el tiempo' en Ubicación.",
             buttonText = "Conceder permisos básicos",
             onClick = onRequestRuntimePermissions
         )
@@ -91,11 +92,11 @@ fun FamilyInitialSetupScreen(
             }
         )
         SetupStepCard(
-            title = "6. Filtro de mensajes y protector antes de subir Historias",
+            title = "6. Filtro de mensajes, pantalla completa en YouTube y protector de Historias",
             buttonText = "Abrir Notificaciones y Accesibilidad",
-            note = "En Android 13+, si dice 'Ajuste restringido': entra a Info de la App MALLI → menú ⋮ arriba → Permitir ajustes restringidos.",
+            note = "En Android 13+ (ej. Galaxy A51), si dice 'Ajuste restringido': entra a Info de la App MALLI → menú ⋮ arriba → Permitir ajustes restringidos.",
             onClick = { openSafeIntent(ctx, Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)) },
-            secondaryButtonText = "Abrir Protector de Historias",
+            secondaryButtonText = "Abrir Accesibilidad MALLI",
             onSecondaryClick = { openSafeIntent(ctx, Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) }
         )
         SetupStepCard(

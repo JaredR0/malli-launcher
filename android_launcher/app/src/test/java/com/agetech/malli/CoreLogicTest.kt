@@ -7,6 +7,7 @@ import com.agetech.malli.data.MedicationItem
 import com.agetech.malli.data.QrCodeEncoder
 import com.agetech.malli.security.PhishingAnalyzer
 import com.agetech.malli.security.SafeWebScanner
+import com.agetech.malli.system.CaregiverLocationResponder
 import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.system.PhoneLiftDetector
 import com.agetech.malli.system.VoiceCommandProcessor
@@ -136,5 +137,40 @@ class CoreLogicTest {
         assertEquals(25, (rem as VoiceCommandProcessor.CommandAction.AddReminder).minutesFromNow)
 
         assertTrue(VoiceCommandProcessor.parse("Malli abre el cronómetro") is VoiceCommandProcessor.CommandAction.OpenStopwatch)
+
+        val ytBig = VoiceCommandProcessor.parse("Malli agranda la imagen")
+        assertTrue(ytBig is VoiceCommandProcessor.CommandAction.ToggleYouTubeFullscreen)
+        assertTrue((ytBig as VoiceCommandProcessor.CommandAction.ToggleYouTubeFullscreen).expand)
+
+        val ytSmall = VoiceCommandProcessor.parse("Malli sal de pantalla completa")
+        assertTrue(ytSmall is VoiceCommandProcessor.CommandAction.ToggleYouTubeFullscreen)
+        assertFalse((ytSmall as VoiceCommandProcessor.CommandAction.ToggleYouTubeFullscreen).expand)
+    }
+
+    @Test
+    fun caregiverLocationResponderValidatesSmsProtocol() {
+        assertEquals("842915", CaregiverLocationResponder.parseRequestCode("MALLI_LOC 842915"))
+        assertEquals(null, CaregiverLocationResponder.parseRequestCode("Hola mamá cómo estás"))
+
+        assertTrue(
+            CaregiverLocationResponder.isAuthorizedRequest(
+                providedCode = "842915",
+                expectedCode = "842915",
+                senderPhone = "+502 5544-3322",
+                authorizedPhone = "55443322"
+            )
+        )
+        assertFalse(
+            CaregiverLocationResponder.isAuthorizedRequest(
+                providedCode = "842915",
+                expectedCode = "842915",
+                senderPhone = "+502 9999-1111",
+                authorizedPhone = "55443322"
+            )
+        )
+
+        val reply = CaregiverLocationResponder.formatLocationReply("842915", 14.634915, -90.506882, 12, 78, "14:25")
+        assertTrue(reply.startsWith("MALLI_POS 842915 14.634915,-90.506882 12m 78% 14:25"))
+        assertTrue(reply.contains("https://maps.google.com/?q=14.634915,-90.506882"))
     }
 }

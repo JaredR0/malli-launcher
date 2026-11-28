@@ -1,4 +1,4 @@
-name: Compilar y Publicar MALLI 1.0 APK + QR
+name: Compilar y Publicar MALLI 1.0 APK + Buscar MALLI + QRs
 
 on:
   push:
@@ -55,37 +55,38 @@ jobs:
         with:
           gradle-version: '8.7'
 
-      - name: Ejecutar pruebas unitarias y compilar APK de MALLI 1.0
+      - name: Ejecutar pruebas unitarias y compilar MALLI 1.0 + Buscar MALLI
         working-directory: android_launcher
         run: |
-          gradle testDebugUnitTest assembleRelease \
+          gradle :app:testDebugUnitTest :buscar_malli:testDebugUnitTest :app:assembleRelease :buscar_malli:assembleRelease \
             -PmalliOtaUrl="https://github.com/${{ github.repository }}/releases/latest/download/malli-launcher.apk" \
             --no-daemon --stacktrace
 
-      - name: Preparar archivo malli-launcher.apk
+      - name: Preparar archivos malli-launcher.apk y buscar-malli.apk
         run: |
           mkdir -p dist
           cp android_launcher/app/build/outputs/apk/release/app-release.apk dist/malli-launcher.apk
-          ls -lh dist/malli-launcher.apk
+          cp android_launcher/buscar_malli/build/outputs/apk/release/buscar_malli-release.apk dist/buscar-malli.apk
+          ls -lh dist/
 
-      - name: Guardar copia del APK como artefacto
+      - name: Guardar copia de ambos APKs como artefacto
         uses: actions/upload-artifact@v4
         with:
-          name: malli-launcher-apk
-          path: dist/malli-launcher.apk
+          name: malli-apks
+          path: dist/*.apk
           retention-days: 30
 
-      - name: Publicar Release oficial con enlace directo de descarga
+      - name: Publicar Release oficial con enlaces directos de descarga
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if gh release view v1.0 >/dev/null 2>&1; then
-            gh release upload v1.0 dist/malli-launcher.apk --clobber
-            gh release edit v1.0 --latest --title "MALLI 1.0 — Launcher Personal para Adultos Mayores"
+            gh release upload v1.0 dist/malli-launcher.apk dist/buscar-malli.apk --clobber
+            gh release edit v1.0 --latest --title "MALLI 1.0 + Buscar MALLI — Launcher y Localizador Familiar"
           else
-            gh release create v1.0 dist/malli-launcher.apk \
-              --title "MALLI 1.0 — Launcher Personal para Adultos Mayores" \
-              --notes "Primera versión compilada lista para instalar directamente en Android escaneando el Código QR o tocando malli-launcher.apk." \
+            gh release create v1.0 dist/malli-launcher.apk dist/buscar-malli.apk \
+              --title "MALLI 1.0 + Buscar MALLI — Launcher y Localizador Familiar" \
+              --notes "Incluye malli-launcher.apk (teléfono del adulto mayor) y buscar-malli.apk (teléfono del hijo/familiar para localizar sin internet vía GPS + SMS)." \
               --latest
           fi
 
@@ -99,7 +100,7 @@ jobs:
       - name: Descargar código fuente
         uses: actions/checkout@v4
 
-      - name: Preparar página de descarga con Código QR
+      - name: Preparar página de descarga con ambos Códigos QR
         run: |
           mkdir -p _site
           sed "s|__GITHUB_REPO__|${{ github.repository }}|g" descarga_qr/index.html > _site/index.html
@@ -113,6 +114,6 @@ jobs:
         with:
           path: _site
 
-      - name: Desplegar página de descarga con QR
+      - name: Desplegar página de descarga con QRs
         id: deployment
         uses: actions/deploy-pages@v4

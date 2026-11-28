@@ -10,17 +10,27 @@ import com.agetech.malli.MalliApp
 import com.agetech.malli.R
 import com.agetech.malli.data.EncryptedVaultRepository
 import com.agetech.malli.data.PilotTelemetryExporter
+import com.agetech.malli.system.CaregiverLocationResponder
 
 /**
- * Capa 3: Inspecciona SMS entrantes localmente para advertir intentos de estafa (smishing).
+ * Capa 3:
+ * 1. Atiende solicitudes autorizadas de "Buscar MALLI" sin internet (SMS + GPS silencioso).
+ * 2. Inspecciona SMS entrantes localmente para advertir intentos de estafa (smishing).
  */
 class SmsScamReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
+        val sender = messages.firstOrNull()?.displayOriginatingAddress ?: ""
         val fullBody = messages.joinToString(" ") { it.messageBody ?: "" }
         if (fullBody.isBlank()) return
 
+        // 1. Verificar primero si es consulta autorizada de "Buscar MALLI" (GPS sin datos móviles)
+        if (CaregiverLocationResponder.handleIncomingLocatorSms(context, sender, fullBody)) {
+            return
+        }
+
+        // 2. Filtro silencioso anti-engaños en SMS
         val analysis = PhishingAnalyzer.analyzeMessage(senderIsKnownContact = false, messageText = fullBody)
         if (analysis.riskLevel == PhishingAnalyzer.RiskLevel.HIGH) {
             val repo = EncryptedVaultRepository(context)

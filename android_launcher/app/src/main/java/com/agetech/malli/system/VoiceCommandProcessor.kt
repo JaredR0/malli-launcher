@@ -22,6 +22,7 @@ object VoiceCommandProcessor {
         data object OpenSpeakerConnect : CommandAction()
         data object OpenWifiConnect : CommandAction()
         data class SearchYouTube(val query: String) : CommandAction()
+        data class ToggleYouTubeFullscreen(val expand: Boolean) : CommandAction()
         data class SearchGoogle(val query: String) : CommandAction()
         data object OpenPasswords : CommandAction()
         data object OpenCalendar : CommandAction()
@@ -156,7 +157,16 @@ object VoiceCommandProcessor {
             return CommandAction.StartKitchenTimer(mins)
         }
 
-        // 5. YouTube Música y Google Seguro
+        // 5. Pantalla completa de video (YouTube), YouTube Música y Google Seguro
+        if (cmd.contains("agranda la imagen") || cmd.contains("pantalla completa") ||
+            cmd.contains("video grande") || cmd.contains("acuesta la pantalla") ||
+            cmd.contains("ponlo acostado") || cmd.contains("hazlo grande") ||
+            cmd.contains("pantalla normal") || cmd.contains("hazlo pequeno")
+        ) {
+            val shrink = cmd.contains("sal de pantalla") || cmd.contains("salir de pantalla") ||
+                cmd.contains("pantalla normal") || cmd.contains("hazlo pequeno") || cmd.contains("mas pequeno")
+            return CommandAction.ToggleYouTubeFullscreen(expand = !shrink)
+        }
         if (cmd.contains("youtube") || cmd.contains("musica") || cmd.contains("cancion") || cmd.contains("boleros") || cmd.contains("rancheras") || cmd.contains("marimba")) {
             val clean = cmd
                 .replace(Regex("(?:busca(?:r)?|pon(?:er)?|quiero poner)\\s*(?:en\\s+youtube)?"), "")
