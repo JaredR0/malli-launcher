@@ -482,24 +482,48 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun launchExternalAppWithPill(packageName: String, friendlyName: String, skipOverlayPrompt: Boolean = false) {
-        if (!skipOverlayPrompt && !Settings.canDrawOverlays(this) && !overlayPromptShownThisSession) {
-            overlayPromptShownThisSession = true
-            pendingOverlayLaunchState.value = packageName to friendlyName
-            return
-        }
-        val launch = packageManager.getLaunchIntentForPackage(packageName)
-        if (launch != null) {
-            showFloatingOverlayPill(isYouTube = packageName == "com.google.android.youtube")
-            if (Settings.canDrawOverlays(this)) {
-                speak("Abriendo $friendlyName. Cuando quieras volver, toca el botón verde arriba para regresar a MALLI.")
-            } else {
-                speak("Abriendo $friendlyName.")
+    private fun launchExternalAppWithPill(
+        packageName: String,
+        friendlyName: String,
+        fallbackPackages: List<String> = emptyList()
+    ) {
+        val candidates = listOf(packageName) + fallbackPackages
+        var launch: Intent? = null
+        var resolvedPkg = packageName
+        for (pkg in candidates) {
+            val candidate = packageManager.getLaunchIntentForPackage(pkg)
+            if (candidate != null) {
+                launch = candidate
+                resolvedPkg = pkg
+                break
             }
+        }
+        if (launch != null) {
+            showFloatingOverlayPill(isYouTube = resolvedPkg == "com.google.android.youtube")
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            startActivity(launch)
+            try {
+                startActivity(launch)
+            } catch (_: Exception) {
+            }
         } else {
             speak("$friendlyName no está instalado en este teléfono.")
+        }
+    }
+
+    private fun launchDefaultSmsAppWithPill() {
+        showFloatingOverlayPill(isYouTube = false)
+        val smsHome = Intent(Intent.ACTION_MAIN).apply {
+            addCategory(Intent.CATEGORY_APP_MESSAGING)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        try {
+            startActivity(smsHome)
+        } catch (_: Exception) {
+            launchExternalAppWithPill(
+                "com.google.android.apps.messaging",
+                "Mensajes",
+                listOf("com.android.mms", "com.samsung.android.messaging")
+            )
         }
     }
 
@@ -1102,28 +1126,37 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 onReturnMissedCall = { number -> placePhoneCall(number, number, true) },
                                 onNavigate = { next ->
                                     when (next) {
-                                        "camera", "magnifier" -> ensureFeaturePermission(Manifest.permission.CAMERA)
-                                        "photos" -> ensureFeaturePermission(
-                                            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                                Manifest.permission.READ_MEDIA_IMAGES
-                                            } else {
-                                                Manifest.permission.READ_EXTERNAL_STORAGE
+                                        // Abrir WhatsApp, Messenger, YouTube y SMS directo en 1 toque (sin pantallas puente ni avisos)
+                                        "whatsapp_bridge" -> launchExternalAppWithPill("com.whatsapp", "WhatsApp", listOf("com.whatsapp.w4b"))
+                                        "messenger_bridge" -> launchExternalAppWithPill("com.facebook.orca", "Messenger", listOf("com.facebook.mlite"))
+                                        "music" -> launchExternalAppWithPill("com.google.android.youtube", "YouTube")
+                                        "sms_bridge" -> launchDefaultSmsAppWithPill()
+                                        else -> {
+                                            when (next) {
+                                                "camera", "magnifier" -> ensureFeaturePermission(Manifest.permission.CAMERA)
+                                                "photos" -> ensureFeaturePermission(
+                                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                                        Manifest.permission.READ_MEDIA_IMAGES
+                                                    } else {
+                                                        Manifest.permission.READ_EXTERNAL_STORAGE
+                                                    }
+                                                )
+                                                "location" -> ensureFeaturePermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                                                "speaker" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                                    val btPerms = listOf(
+                                                        Manifest.permission.BLUETOOTH_CONNECT,
+                                                        Manifest.permission.BLUETOOTH_SCAN
+                                                    ).filter {
+                                                        ContextCompat.checkSelfPermission(this@MainLauncherActivity, it) != PackageManager.PERMISSION_GRANTED
+                                                    }
+                                                    if (btPerms.isNotEmpty()) {
+                                                        runtimePermsLauncher.launch(btPerms.toTypedArray())
+                                                    }
+                                                }
                                             }
-                                        )
-                                        "location" -> ensureFeaturePermission(Manifest.permission.ACCESS_FINE_LOCATION)
-                                        "speaker" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                                            val btPerms = listOf(
-                                                Manifest.permission.BLUETOOTH_CONNECT,
-                                                Manifest.permission.BLUETOOTH_SCAN
-                                            ).filter {
-                                                ContextCompat.checkSelfPermission(this@MainLauncherActivity, it) != PackageManager.PERMISSION_GRANTED
-                                            }
-                                            if (btPerms.isNotEmpty()) {
-                                                runtimePermsLauncher.launch(btPerms.toTypedArray())
-                                            }
+                                            currentRouteState.value = next
                                         }
                                     }
-                                    currentRouteState.value = next
                                 }
                             )
 
@@ -1381,52 +1414,6 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             )
                         }
                     }
-                }
-
-                // Aviso de 1 vez si falta el permiso de botón flotante "Volver a MALLI" al abrir WhatsApp/Messenger/YouTube
-                val pendingExt = pendingOverlayLaunchState.value
-                if (pendingExt != null) {
-                    AlertDialog(
-                        onDismissRequest = { pendingOverlayLaunchState.value = null },
-                        title = { Text("🪟 Botón 'Volver a MALLI' encima", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
-                        text = {
-                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Text(
-                                    "Para que aparezca el botón flotante 'Volver a MALLI' encima de ${pendingExt.second}, activa el permiso 'Mostrar sobre otras apps' una sola vez.",
-                                    fontSize = (15f * fontBump).sp
-                                )
-                                if (isXiaomiDevice()) {
-                                    Text(
-                                        "En teléfonos Xiaomi/Redmi también conviene permitir 'Ventanas emergentes en segundo plano'.",
-                                        fontSize = 13.sp,
-                                        color = MalliColors.InkMuted
-                                    )
-                                }
-                            }
-                        },
-                        confirmButton = {
-                            Button(
-                                onClick = {
-                                    pendingOverlayLaunchState.value = null
-                                    requestOverlayPermissionScreen()
-                                },
-                                colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal)
-                            ) {
-                                Text("Activar botón ahora", fontWeight = FontWeight.Bold)
-                            }
-                        },
-                        dismissButton = {
-                            TextButton(
-                                onClick = {
-                                    val (pkg, name) = pendingExt
-                                    pendingOverlayLaunchState.value = null
-                                    launchExternalAppWithPill(pkg, name, skipOverlayPrompt = true)
-                                }
-                            ) {
-                                Text("Abrir ${pendingExt.second}")
-                            }
-                        }
-                    )
                 }
 
                 // Modal de Asistente por Voz "Malli"
