@@ -93,9 +93,10 @@ class EncryptedVaultRepository(context: Context) {
         get() = prefs.getString("selected_ringtone_id", "classic_bell") ?: "classic_bell"
         set(v) = prefs.edit().putString("selected_ringtone_id", v).apply()
 
+    // Desactivado por defecto para evitar pitidos automáticos del sistema; se activa al tocar el botón "Di Malli".
     var wakeWordEnabled: Boolean
-        get() = prefs.getBoolean("wake_word_enabled", true)
-        set(v) = prefs.edit().putBoolean("wake_word_enabled", v).apply()
+        get() = prefs.getBoolean("wake_word_enabled_v2", false)
+        set(v) = prefs.edit().putBoolean("wake_word_enabled_v2", v).apply()
 
     var portalBaseUrl: String
         get() = prefs.getString("portal_base_url", "https://jaredr0.github.io/malli-launcher/receta")

@@ -177,7 +177,7 @@ fun FamilySettingsScreen(
                         })
                     }
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                        Text("👂 Responder al decir \"Malli\" en voz alta", modifier = Modifier.weight(1f), fontSize = 15.sp)
+                        Text("👂 Escucha automática sin tocar el botón (opcional)", modifier = Modifier.weight(1f), fontSize = 14.sp)
                         Switch(checked = wakeWordEnabled, onCheckedChange = {
                             wakeWordEnabled = it
                             repo.wakeWordEnabled = it
