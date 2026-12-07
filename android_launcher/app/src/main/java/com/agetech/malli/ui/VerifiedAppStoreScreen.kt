@@ -8,8 +8,11 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Apps
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
@@ -112,8 +115,22 @@ fun VerifiedAppStoreScreen(
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(name, fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
-                    Text(desc, fontSize = (14f * fontBump).sp, color = MalliColors.InkMuted)
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        RealAppIconBadge(
+                            candidatePackages = listOf(pkg),
+                            fallbackIcon = Icons.Filled.Apps,
+                            badgeBg = MalliColors.BadgeAppsBg,
+                            badgeFg = MalliColors.BadgeAppsFg,
+                            size = 46.dp
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(name, fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                            Text(desc, fontSize = (14f * fontBump).sp, color = MalliColors.InkMuted)
+                        }
+                    }
                     Button(
                         onClick = {
                             if (installed) {
@@ -135,12 +152,33 @@ fun VerifiedAppStoreScreen(
         if (installedUserApps.isNotEmpty()) {
             Text("Mis otras aplicaciones en este teléfono", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
             installedUserApps.forEach { (label, pkg) ->
-                OutlinedButton(
+                Card(
                     onClick = { onLaunchExternalPackage(pkg, label) },
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, MalliColors.Border),
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
                 ) {
-                    Text("📱 Abrir $label", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    Row(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        RealAppIconBadge(
+                            candidatePackages = listOf(pkg),
+                            fallbackIcon = Icons.Filled.Apps,
+                            badgeBg = MalliColors.BadgeAppsBg,
+                            badgeFg = MalliColors.BadgeAppsFg,
+                            size = 44.dp
+                        )
+                        Text(
+                            label,
+                            fontSize = (16f * fontBump).sp,
+                            fontWeight = FontWeight.Bold,
+                            color = MalliColors.Navy,
+                            modifier = Modifier.weight(1f)
+                        )
+                    }
                 }
             }
         }
