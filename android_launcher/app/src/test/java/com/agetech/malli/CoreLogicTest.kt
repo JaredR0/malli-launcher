@@ -9,6 +9,7 @@ import com.agetech.malli.security.PhishingAnalyzer
 import com.agetech.malli.security.SafeWebScanner
 import com.agetech.malli.system.CaregiverLocationResponder
 import com.agetech.malli.system.MalliRingtonePlayer
+import com.agetech.malli.system.MalliWakeWordController
 import com.agetech.malli.system.PhoneLiftDetector
 import com.agetech.malli.system.VoiceCommandProcessor
 import org.junit.Assert.assertEquals
@@ -178,5 +179,20 @@ class CoreLogicTest {
         val reply = CaregiverLocationResponder.formatLocationReply("842915", 14.634915, -90.506882, 12, 78, "14:25")
         assertTrue(reply.startsWith("MALLI_POS 842915 14.634915,-90.506882 12m 78% 14:25"))
         assertTrue(reply.contains("https://maps.google.com/?q=14.634915,-90.506882"))
+    }
+
+    @Test
+    fun silentStandbyWakeWordVadDistinguishesRoomNoiseFromSpeech() {
+        val quietRoom = ShortArray(480) { 120 }
+        val quietRms = MalliWakeWordController.computeRms(quietRoom, quietRoom.size)
+        assertFalse(MalliWakeWordController.isVoiceOnset(quietRms, ambientNoiseRms = 350.0))
+
+        val spokenVoice = ShortArray(480) { if (it % 2 == 0) 2400 else -2400 }
+        val voiceRms = MalliWakeWordController.computeRms(spokenVoice, spokenVoice.size)
+        assertTrue(MalliWakeWordController.isVoiceOnset(voiceRms, ambientNoiseRms = 350.0))
+
+        assertTrue(MalliWakeWordController.containsWakeWord("Malli sube el brillo"))
+        assertTrue(MalliWakeWordController.containsWakeWord("oye mali llama a casa"))
+        assertFalse(MalliWakeWordController.containsWakeWord("pásame el pan por favor"))
     }
 }
