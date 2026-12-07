@@ -72,6 +72,14 @@ class MalliGuardianAccessibilityService : AccessibilityService() {
             }, 340L)
             return true
         }
+
+        /**
+         * Si YouTube quedó flotando como ventanita pequeña (Picture-in-Picture) al salir,
+         * la cierra automáticamente arrastrándola hacia abajo o tocando su botón de cerrar.
+         */
+        fun dismissYouTubePipIfPresent() {
+            instance?.closeSmallYouTubePipWindow()
+        }
     }
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -312,6 +320,41 @@ class MalliGuardianAccessibilityService : AccessibilityService() {
                 lineTo(x, endY)
             }
             val stroke = GestureDescription.StrokeDescription(path, 0L, 220L)
+            dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
+        } catch (_: Exception) {
+        }
+    }
+
+    /** Cierra cualquier ventanita flotante pequeña (PiP) de YouTube que quede encima del launcher. */
+    private fun closeSmallYouTubePipWindow() {
+        try {
+            val dm = resources.displayMetrics
+            val pipWin = windows?.firstOrNull { w ->
+                val r = w.root ?: return@firstOrNull false
+                if (r.packageName?.toString() != YOUTUBE_PKG) return@firstOrNull false
+                val rect = Rect()
+                w.getBoundsInScreen(rect)
+                rect.width() in 100 until (dm.widthPixels * 0.72).toInt()
+            } ?: return
+
+            val pipRect = Rect()
+            pipWin.getBoundsInScreen(pipRect)
+            val root = pipWin.root
+            val closeBtn = findClickableByDescription(root, listOf("cerrar", "close", "descartar", "dismiss"))
+            if (closeBtn != null && clickOrTapNode(closeBtn)) {
+                return
+            }
+
+            // Arrastrar suavemente la ventanita PiP hacia el borde inferior para cerrarla de golpe
+            val startX = pipRect.centerX().toFloat()
+            val startY = pipRect.centerY().toFloat()
+            val endX = dm.widthPixels * 0.50f
+            val endY = dm.heightPixels * 0.96f
+            val path = Path().apply {
+                moveTo(startX, startY)
+                lineTo(endX, endY)
+            }
+            val stroke = GestureDescription.StrokeDescription(path, 0L, 280L)
             dispatchGesture(GestureDescription.Builder().addStroke(stroke).build(), null, null)
         } catch (_: Exception) {
         }

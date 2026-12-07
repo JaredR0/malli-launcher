@@ -8,11 +8,18 @@ import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.media.AudioAttributes
+import android.media.AudioFocusRequest
+import android.media.AudioManager
 import android.os.Build
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.os.SystemClock
 import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -107,18 +114,80 @@ class MalliOverlayService : Service() {
     private fun dp(value: Int): Int =
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+
+    /**
+     * Pausa el video/audio externo (YouTube) ANTES de volver a MALLI para impedir que YouTube
+     * cree la ventanita flotante pequeña (Picture-in-Picture) que confunde al adulto mayor.
+     */
+    private fun pauseExternalMediaAndReturnHome(fromYouTube: Boolean) {
+        val am = getSystemService(AUDIO_SERVICE) as? AudioManager
+        var focusRequest: AudioFocusRequest? = null
+        try {
+            val now = SystemClock.uptimeMillis()
+            am?.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+            am?.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0))
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && am != null) {
+                focusRequest = AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN_TRANSIENT)
+                    .setAudioAttributes(
+                        AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    .setOnAudioFocusChangeListener { }
+                    .build()
+                am.requestAudioFocus(focusRequest)
+            }
+        } catch (_: Exception) {
+        }
+
+        removePill()
+        val delayMs = if (fromYouTube) 170L else 0L
+        mainHandler.postDelayed({
+            val homeIntent = Intent(this@MalliOverlayService, MainLauncherActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP
+                )
+            }
+            try {
+                startActivity(homeIntent)
+            } catch (_: Exception) {
+            }
+
+            if (fromYouTube) {
+                mainHandler.postDelayed({
+                    MalliGuardianAccessibilityService.dismissYouTubePipIfPresent()
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+                        try {
+                            am?.abandonAudioFocusRequest(focusRequest)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }, 420L)
+            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+                try {
+                    am?.abandonAudioFocusRequest(focusRequest)
+                } catch (_: Exception) {
+                }
+            }
+        }, delayMs)
+    }
+
     /**
      * Barra superior difuminada de ancho completo colocada exactamente DEBAJO de la cámara /
      * barra de estado en cualquier teléfono (fuera de la zona de gestos del sistema),
-     * mostrando en grande únicamente "← VOLVER" para que siempre responda al primer toque.
+     * mostrando en grande únicamente "⬅️ VOLVER" para que siempre responda al primer toque.
      */
-    private fun showFloatingHomePill(@Suppress("UNUSED_PARAMETER") isYouTube: Boolean) {
+    private fun showFloatingHomePill(isYouTube: Boolean) {
         removePill()
         val diffuserBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(dp(16), dp(8), dp(16), dp(10))
-            minimumHeight = dp(44)
+            setPadding(dp(16), dp(12), dp(16), dp(12))
+            minimumHeight = dp(48)
             background = GradientDrawable(
                 GradientDrawable.Orientation.TOP_BOTTOM,
                 intArrayOf(
@@ -128,11 +197,7 @@ class MalliOverlayService : Service() {
                 )
             )
             setOnClickListener {
-                val homeIntent = Intent(this@MalliOverlayService, MainLauncherActivity::class.java).apply {
-                    addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                }
-                startActivity(homeIntent)
-                removePill()
+                pauseExternalMediaAndReturnHome(fromYouTube = isYouTube)
             }
         }
 
