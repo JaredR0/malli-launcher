@@ -14,7 +14,8 @@ import com.agetech.malli.system.CaregiverLocationResponder
 
 /**
  * Capa 3:
- * 1. Atiende solicitudes autorizadas de "Buscar MALLI" sin internet (SMS + GPS silencioso).
+ * 1. Atiende solicitudes autorizadas de "Buscar MALLI" sin internet (SMS + GPS silencioso)
+ *    usando goAsync() para que Android no congele el proceso antes de obtener GPS y enviar el SMS.
  * 2. Inspecciona SMS entrantes localmente para advertir intentos de estafa (smishing).
  */
 class SmsScamReceiver : BroadcastReceiver() {
@@ -22,11 +23,29 @@ class SmsScamReceiver : BroadcastReceiver() {
         if (intent?.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
         val sender = messages.firstOrNull()?.displayOriginatingAddress ?: ""
-        val fullBody = messages.joinToString(" ") { it.messageBody ?: "" }
+        val fullBody = messages.joinToString("") { it.messageBody ?: "" }
         if (fullBody.isBlank()) return
 
-        // 1. Verificar primero si es consulta autorizada de "Buscar MALLI" (GPS sin datos móviles)
-        if (CaregiverLocationResponder.handleIncomingLocatorSms(context, sender, fullBody)) {
+        // 1. Verificar primero si es consulta de "Buscar MALLI" (GPS sin datos móviles)
+        if (CaregiverLocationResponder.parseRequestCode(fullBody) != null) {
+            val pendingResult = goAsync()
+            val handled = CaregiverLocationResponder.handleIncomingLocatorSms(
+                context = context,
+                senderPhone = sender,
+                smsBody = fullBody,
+                onFinished = {
+                    try {
+                        pendingResult.finish()
+                    } catch (_: Exception) {
+                    }
+                }
+            )
+            if (!handled) {
+                try {
+                    pendingResult.finish()
+                } catch (_: Exception) {
+                }
+            }
             return
         }
 

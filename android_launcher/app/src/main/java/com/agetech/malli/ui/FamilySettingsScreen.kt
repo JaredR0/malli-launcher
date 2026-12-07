@@ -1,11 +1,16 @@
 package com.agetech.malli.ui
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.location.LocationManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
+import androidx.core.content.ContextCompat
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -378,6 +383,55 @@ fun FamilySettingsScreen(
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
                             Text("📋 Copiar código", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                        }
+                    }
+
+                    // Diagnóstico en vivo para verificar que SMS y GPS estén listos en este teléfono
+                    val smsOk = ContextCompat.checkSelfPermission(context, Manifest.permission.RECEIVE_SMS) == PackageManager.PERMISSION_GRANTED &&
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+                    val locOk = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val gpsOn = try {
+                        val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
+                        lm?.isProviderEnabled(LocationManager.GPS_PROVIDER) == true
+                    } catch (_: Exception) {
+                        false
+                    }
+                    Surface(
+                        color = if (smsOk && locOk && gpsOn) MalliColors.SafeBg else MalliColors.WarnBg,
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(
+                                "Estado en este teléfono: SMS ${if (smsOk) "✅" else "❌"} · Permiso GPS ${if (locOk) "✅" else "❌"} · GPS encendido ${if (gpsOn) "✅" else "❌"}",
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = if (smsOk && locOk && gpsOn) MalliColors.SafeInk else MalliColors.WarnInk
+                            )
+                            Text(
+                                "Último registro: ${repo.lastLocatorDebugStatus}",
+                                fontSize = 12.sp,
+                                color = MalliColors.InkMuted
+                            )
+                        }
+                    }
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                        val bgLocOk = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        if (!bgLocOk) {
+                            OutlinedButton(
+                                onClick = {
+                                    try {
+                                        context.startActivity(
+                                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+                                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                        )
+                                    } catch (_: Exception) {}
+                                },
+                                shape = RoundedCornerShape(10.dp),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Text("📍 Permitir ubicación 'Todo el tiempo' (para localizar con pantalla apagada)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                            }
                         }
                     }
                 }

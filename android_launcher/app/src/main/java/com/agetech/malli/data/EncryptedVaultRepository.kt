@@ -122,6 +122,11 @@ class EncryptedVaultRepository(context: Context) {
         }
         set(v) = prefs.edit().putString("caregiver_locator_code", v).apply()
 
+    var lastLocatorDebugStatus: String
+        get() = prefs.getString("last_locator_debug_status", "Aún no se han recibido solicitudes de Buscar MALLI.")
+            ?: "Aún no se han recibido solicitudes de Buscar MALLI."
+        set(v) = prefs.edit().putString("last_locator_debug_status", v).apply()
+
     // ---- Capa Nivel 1: Recetas Médicas Validadas (sin recetas falsas de ejemplo) ----
     fun getClinicalRecords(): List<ClinicalRecord> {
         val raw = prefs.getString("clinical_records_v2", null) ?: return emptyList()

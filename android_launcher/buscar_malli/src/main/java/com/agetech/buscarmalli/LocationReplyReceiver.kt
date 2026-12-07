@@ -13,7 +13,7 @@ class LocationReplyReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent?) {
         if (intent?.action != Telephony.Sms.Intents.SMS_RECEIVED_ACTION) return
         val messages = Telephony.Sms.Intents.getMessagesFromIntent(intent) ?: return
-        val body = messages.joinToString(" ") { it.messageBody ?: "" }
+        val body = messages.joinToString("") { it.messageBody ?: "" }
         if (body.isBlank()) return
 
         val store = BuscarMalliStore(context)

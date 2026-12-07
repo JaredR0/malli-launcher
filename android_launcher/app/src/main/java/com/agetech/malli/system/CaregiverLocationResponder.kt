@@ -1,7 +1,9 @@
 package com.agetech.malli.system
 
+import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
+import android.content.pm.PackageManager
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
@@ -12,6 +14,8 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.telephony.SmsManager
+import android.telephony.SubscriptionManager
+import androidx.core.content.ContextCompat
 import com.agetech.malli.data.EncryptedVaultRepository
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -22,15 +26,13 @@ import java.util.concurrent.atomic.AtomicBoolean
 /**
  * Respondedor de localización familiar SIN INTERNET (GPS por satélite + SMS celular tradicional).
  *
- * Permite que la app compañera "Buscar MALLI" del hijo/cuidador autorizado obtenga la ubicación
- * exacta del adulto mayor aunque el teléfono del adulto mayor NO tenga datos móviles ni Wi-Fi.
- * - Solo responde si la función está activa en Ajustes de Familia y el código secreto de 6 dígitos
- *   (y el número autorizado si fue configurado) coinciden.
- * - No interrumpe ni asusta al adulto mayor con ventanas emergentes.
+ * - Compatible con teléfonos Dual-SIM (Xiaomi Redmi / Samsung).
+ * - Usa callback onFinished para mantener vivo BroadcastReceiver.goAsync() hasta enviar la respuesta.
+ * - Registra el diagnóstico exacto del último intento en Ajustes de Familia para verificación fácil.
  */
 object CaregiverLocationResponder {
 
-    private val requestRegex = Regex("""^\s*MALLI_LOC\s+([A-Za-z0-9_-]{4,16})\s*$""", RegexOption.IGNORE_CASE)
+    private val requestRegex = Regex("""MALLI_LOC\s+([A-Za-z0-9_-]{4,16})""", RegexOption.IGNORE_CASE)
 
     /** Extrae el código de solicitud de un SMS entrante "MALLI_LOC 123456", o null si no es comando. */
     fun parseRequestCode(smsBody: String): String? {
@@ -78,11 +80,19 @@ object CaregiverLocationResponder {
     fun handleIncomingLocatorSms(
         context: Context,
         senderPhone: String,
-        smsBody: String
+        smsBody: String,
+        onFinished: () -> Unit = {}
     ): Boolean {
         val providedCode = parseRequestCode(smsBody) ?: return false
-        val repo = EncryptedVaultRepository(context.applicationContext)
-        if (!repo.caregiverLocatorEnabled) return true // Silenciar comando sin molestar al adulto mayor
+        val appCtx = context.applicationContext
+        val repo = EncryptedVaultRepository(appCtx)
+        val nowStr = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+
+        if (!repo.caregiverLocatorEnabled) {
+            repo.lastLocatorDebugStatus = "[$nowStr] Solicitud recibida de $senderPhone pero el interruptor está apagado."
+            onFinished()
+            return true
+        }
 
         val authorized = isAuthorizedRequest(
             providedCode = providedCode,
@@ -90,20 +100,42 @@ object CaregiverLocationResponder {
             senderPhone = senderPhone,
             authorizedPhone = repo.caregiverAuthorizedPhone
         )
-        if (!authorized) return true
+        if (!authorized) {
+            repo.lastLocatorDebugStatus = "[$nowStr] Solicitud rechazada de $senderPhone (código o número autorizado no coincide)."
+            onFinished()
+            return true
+        }
 
-        fetchAndReplyBySms(context.applicationContext, senderPhone, repo.caregiverLocatorCode)
+        if (ContextCompat.checkSelfPermission(appCtx, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
+            repo.lastLocatorDebugStatus = "[$nowStr] Solicitud válida de $senderPhone, pero falta permiso SEND_SMS en MALLI."
+            onFinished()
+            return true
+        }
+
+        repo.lastLocatorDebugStatus = "[$nowStr] Solicitud válida recibida de $senderPhone. Obteniendo GPS..."
+        fetchAndReplyBySms(appCtx, repo, senderPhone, repo.caregiverLocatorCode, onFinished)
         return true
     }
 
     @SuppressLint("MissingPermission")
-    private fun fetchAndReplyBySms(context: Context, replyToPhone: String, code: String) {
+    private fun fetchAndReplyBySms(
+        context: Context,
+        repo: EncryptedVaultRepository,
+        replyToPhone: String,
+        code: String,
+        onFinished: () -> Unit
+    ) {
         val lm = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager
         val battery = readBatteryPercent(context)
         val timeNow = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
 
-        if (lm == null) {
-            sendSmsSafe(context, replyToPhone, formatNoFixReply(code, battery, timeNow))
+        val hasLocPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+
+        if (lm == null || !hasLocPerm) {
+            val sent = sendSmsSafe(context, replyToPhone, formatNoFixReply(code, battery, timeNow))
+            repo.lastLocatorDebugStatus = "[$timeNow] Falta permiso de Ubicación. Aviso NOFIX enviado=$sent."
+            onFinished()
             return
         }
 
@@ -113,6 +145,7 @@ object CaregiverLocationResponder {
         fun deliverLocation(loc: Location?) {
             if (!replied.compareAndSet(false, true)) return
             val finalLoc = loc ?: bestLastKnownLocation(lm)
+            val replyTime = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
             val msg = if (finalLoc != null) {
                 formatLocationReply(
                     code = code,
@@ -120,23 +153,31 @@ object CaregiverLocationResponder {
                     lon = finalLoc.longitude,
                     accuracyMeters = finalLoc.accuracy.toInt().coerceAtLeast(1),
                     batteryPercent = readBatteryPercent(context),
-                    timeHHmm = SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date())
+                    timeHHmm = replyTime
                 )
             } else {
-                formatNoFixReply(code, readBatteryPercent(context), SimpleDateFormat("HH:mm", Locale.getDefault()).format(Date()))
+                formatNoFixReply(code, readBatteryPercent(context), replyTime)
             }
-            sendSmsSafe(context, replyToPhone, msg)
+            val sentOk = sendSmsSafe(context, replyToPhone, msg)
+            repo.lastLocatorDebugStatus = if (finalLoc != null) {
+                "[$replyTime] ✅ Ubicación enviada a $replyToPhone (sent=$sentOk, ±${finalLoc.accuracy.toInt()}m)."
+            } else {
+                "[$replyTime] ⚠️ Sin señal GPS aún; enviado aviso NOFIX a $replyToPhone (sent=$sentOk)."
+            }
+            onFinished()
         }
 
-        // Si tenemos una ubicación GPS reciente (< 90 segundos), responder al instante
+        // Si tenemos una ubicación reciente (< 2 minutos), responder de inmediato
         val recent = bestLastKnownLocation(lm)
-        if (recent != null && (System.currentTimeMillis() - recent.time) < 90_000L) {
+        if (recent != null && (System.currentTimeMillis() - recent.time) < 120_000L) {
             deliverLocation(recent)
             return
         }
 
-        // Intentar fijación fresca por satélite GPS (sin datos móviles) con tope de 8 segundos
+        // Intentar fijación fresca por satélite GPS / Fused (sin datos móviles) con tope de 6 segundos (dentro del límite goAsync)
         val provider = when {
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && lm.isProviderEnabled(LocationManager.FUSED_PROVIDER) ->
+                LocationManager.FUSED_PROVIDER
             lm.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
             lm.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
             else -> null
@@ -152,7 +193,7 @@ object CaregiverLocationResponder {
             mainHandler.postDelayed({
                 cancelSignal.cancel()
                 deliverLocation(recent)
-            }, 8_000L)
+            }, 6_000L)
             try {
                 lm.getCurrentLocation(provider, cancelSignal, Executors.newSingleThreadExecutor()) { loc ->
                     deliverLocation(loc ?: recent)
@@ -174,7 +215,7 @@ object CaregiverLocationResponder {
             mainHandler.postDelayed({
                 try { lm.removeUpdates(listener) } catch (_: Exception) {}
                 deliverLocation(recent)
-            }, 8_000L)
+            }, 6_000L)
             try {
                 @Suppress("DEPRECATION")
                 lm.requestSingleUpdate(provider, listener, Looper.getMainLooper())
@@ -186,11 +227,12 @@ object CaregiverLocationResponder {
 
     @SuppressLint("MissingPermission")
     private fun bestLastKnownLocation(lm: LocationManager): Location? {
-        val providers = listOf(
-            LocationManager.GPS_PROVIDER,
-            LocationManager.NETWORK_PROVIDER,
-            LocationManager.PASSIVE_PROVIDER
-        )
+        val providers = buildList {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) add(LocationManager.FUSED_PROVIDER)
+            add(LocationManager.GPS_PROVIDER)
+            add(LocationManager.NETWORK_PROVIDER)
+            add(LocationManager.PASSIVE_PROVIDER)
+        }
         return providers.mapNotNull { p ->
             try { lm.getLastKnownLocation(p) } catch (_: Exception) { null }
         }.maxByOrNull { it.time }
@@ -206,21 +248,50 @@ object CaregiverLocationResponder {
     }
 
     @Suppress("DEPRECATION")
-    private fun sendSmsSafe(context: Context, destinationPhone: String, message: String) {
-        if (destinationPhone.isBlank()) return
-        try {
-            val smsManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-                context.getSystemService(SmsManager::class.java)
+    private fun resolveSmsManager(context: Context): SmsManager? {
+        return try {
+            val subId = SmsManager.getDefaultSmsSubscriptionId()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                val base = context.getSystemService(SmsManager::class.java)
+                if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID && base != null) {
+                    base.createForSubscriptionId(subId)
+                } else {
+                    base
+                }
             } else {
-                SmsManager.getDefault()
-            } ?: return
+                if (subId != SubscriptionManager.INVALID_SUBSCRIPTION_ID) {
+                    SmsManager.getSmsManagerForSubscriptionId(subId)
+                } else {
+                    SmsManager.getDefault()
+                }
+            }
+        } catch (_: Exception) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                    context.getSystemService(SmsManager::class.java)
+                } else {
+                    SmsManager.getDefault()
+                }
+            } catch (_: Exception) {
+                null
+            }
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun sendSmsSafe(context: Context, destinationPhone: String, message: String): Boolean {
+        if (destinationPhone.isBlank()) return false
+        return try {
+            val smsManager = resolveSmsManager(context) ?: return false
             val parts = smsManager.divideMessage(message)
             if (parts.size > 1) {
                 smsManager.sendMultipartTextMessage(destinationPhone, null, parts, null, null)
             } else {
                 smsManager.sendTextMessage(destinationPhone, null, message, null, null)
             }
+            true
         } catch (_: Exception) {
+            false
         }
     }
 }
