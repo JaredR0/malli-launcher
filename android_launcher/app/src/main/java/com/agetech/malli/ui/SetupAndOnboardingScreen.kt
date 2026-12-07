@@ -25,23 +25,27 @@ import androidx.compose.ui.unit.sp
 import com.agetech.malli.ui.theme.MalliColors
 
 /**
- * Inicio Rápido en 3 pasos claros (sin menús confusos de Configuración):
- * - Paso 1: Permisos esenciales en un solo flujo (Llamadas directas, Contactos reales, Voz y Fotos).
- * - Paso 2: Poner MALLI como pantalla de inicio (1 toque) + botón flotante "Volver a MALLI" encima de WhatsApp/YouTube.
- * - Paso 3: Entrar directo a usar MALLI.
+ * Inicio Rápido guiado en 2 etapas estrictas (para que nunca se salten los permisos):
+ * - Etapa 1: Solicita todos los permisos esenciales una sola vez ANTES de cambiar el launcher.
+ * - Etapa 2: Activar botón flotante "Volver a MALLI" (opcional + atajo Xiaomi/Redmi),
+ *            poner MALLI como pantalla de inicio (ROLE_HOME) y entrar directo a MALLI.
  */
 @Composable
 fun QuickStartWelcomeScreen(
+    permissionsStepDone: Boolean,
     corePermissionsReady: Boolean,
     isHomeDefault: Boolean,
     overlayGranted: Boolean,
     onRequestCorePermissions: () -> Unit,
+    onSkipPermissionsToLauncherStep: () -> Unit,
     onSetAsHomeLauncher: () -> Unit,
     onRequestOverlayPermission: () -> Unit,
     onStartUsingMalliNow: () -> Unit,
     onOpenAdvancedFamilySettings: () -> Unit
 ) {
     val context = LocalContext.current
+    val showLauncherStep = permissionsStepDone || corePermissionsReady
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -73,127 +77,202 @@ fun QuickStartWelcomeScreen(
                         Text("M", fontSize = 30.sp, fontWeight = FontWeight.Bold, color = Color.White)
                     }
                 }
+
+                Surface(
+                    color = if (showLauncherStep) MalliColors.SafeBg else Color(0xFFEDF3FA),
+                    shape = RoundedCornerShape(999.dp)
+                ) {
+                    Text(
+                        text = if (!showLauncherStep) "Paso 1 de 2 · Permisos (una sola vez)" else "Paso 2 de 2 · Pantalla de inicio",
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = if (showLauncherStep) MalliColors.SafeInk else MalliColors.Navy,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp)
+                    )
+                }
+
                 Text(
-                    text = "Hola, bienvenido a MALLI",
+                    text = if (!showLauncherStep) "Hola, bienvenido a MALLI" else "¡Muy bien! Último paso",
                     fontSize = 23.sp,
                     fontWeight = FontWeight.Bold,
                     color = MalliColors.Navy,
                     textAlign = TextAlign.Center
                 )
-                Text(
-                    text = "Tu teléfono ahora es más claro y fácil de usar. Tus fotos, contactos y WhatsApp siguen intactos.",
-                    fontSize = 15.sp,
-                    textAlign = TextAlign.Center,
-                    color = MalliColors.InkMuted
-                )
 
-                // Paso 1: Permisos esenciales en 1 flujo para que llamar, contactos, voz y fotos funcionen de inmediato
-                OutlinedButton(
-                    onClick = onRequestCorePermissions,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, if (corePermissionsReady) MalliColors.Teal else MalliColors.Navy),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                ) {
+                if (!showLauncherStep) {
                     Text(
-                        text = if (corePermissionsReady) {
-                            "✅ 1. Permisos listos (Llamadas, Contactos, Voz)"
-                        } else {
-                            "📱 1. Dar permisos (Llamadas, Contactos y Voz)"
-                        },
+                        text = "Primero vamos a aceptar los permisos una sola vez (llamadas directas, contactos reales, voz, cámara y ubicación) para que no vuelva a interrumpirte después.",
                         fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (corePermissionsReady) MalliColors.Teal else MalliColors.Navy,
-                        textAlign = TextAlign.Center
+                        textAlign = TextAlign.Center,
+                        color = MalliColors.InkMuted
                     )
-                }
-
-                // Paso 2: 1 solo toque nativo para pantalla de inicio
-                OutlinedButton(
-                    onClick = onSetAsHomeLauncher,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, if (isHomeDefault) MalliColors.Teal else MalliColors.Navy),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
-                ) {
                     Text(
-                        text = if (isHomeDefault) {
-                            "✅ 2. MALLI ya es tu pantalla de inicio"
-                        } else {
-                            "🏠 2. Poner MALLI como pantalla de inicio"
-                        },
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (isHomeDefault) MalliColors.Teal else MalliColors.Navy,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                // Opcional recomendado: Botón "Volver a MALLI" encima de WhatsApp, Messenger y YouTube
-                OutlinedButton(
-                    onClick = onRequestOverlayPermission,
-                    shape = RoundedCornerShape(14.dp),
-                    border = BorderStroke(1.5.dp, if (overlayGranted) MalliColors.Teal else MalliColors.Border),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
-                ) {
-                    Text(
-                        text = if (overlayGranted) {
-                            "✅ Botón 'Volver a MALLI' activo sobre otras apps"
-                        } else {
-                            "🪟 Activar botón 'Volver a MALLI' sobre WhatsApp/YouTube"
-                        },
+                        text = "Tus fotos, contactos y WhatsApp siguen intactos.",
                         fontSize = 14.sp,
-                        fontWeight = FontWeight.Bold,
-                        color = if (overlayGranted) MalliColors.Teal else MalliColors.Navy,
-                        textAlign = TextAlign.Center
+                        fontWeight = FontWeight.SemiBold,
+                        textAlign = TextAlign.Center,
+                        color = MalliColors.Teal
                     )
-                }
 
-                if (isXiaomiDevice() && overlayGranted) {
+                    Button(
+                        onClick = onRequestCorePermissions,
+                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp)
+                    ) {
+                        Text(
+                            text = "📱 Dar permisos ahora (1 sola vez)",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
                     TextButton(
-                        onClick = { openXiaomiBackgroundPopupPermission(context) },
+                        onClick = onSkipPermissionsToLauncherStep,
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
-                            "📱 En Xiaomi/Redmi: activar 'Ventanas emergentes en segundo plano'",
-                            fontSize = 13.sp,
+                            text = "Continuar al paso de pantalla de inicio →",
+                            fontSize = 14.sp,
                             fontWeight = FontWeight.SemiBold,
-                            color = MalliColors.Navy,
+                            color = MalliColors.InkMuted,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                } else {
+                    Text(
+                        text = if (corePermissionsReady) {
+                            "✅ Permisos listos. Ahora pon MALLI como pantalla de inicio y ya puedes empezar."
+                        } else {
+                            "Ahora pon MALLI como pantalla de inicio. Si faltó algún permiso puedes darlo arriba o después."
+                        },
+                        fontSize = 15.sp,
+                        textAlign = TextAlign.Center,
+                        color = MalliColors.InkMuted
+                    )
+
+                    if (!corePermissionsReady) {
+                        OutlinedButton(
+                            onClick = onRequestCorePermissions,
+                            shape = RoundedCornerShape(14.dp),
+                            border = BorderStroke(1.5.dp, MalliColors.Border),
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                        ) {
+                            Text(
+                                text = "📱 Completar permisos pendientes",
+                                fontSize = 14.sp,
+                                fontWeight = FontWeight.Bold,
+                                color = MalliColors.Navy,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    // Paso 2A: Botón flotante encima de WhatsApp / Messenger / YouTube
+                    OutlinedButton(
+                        onClick = onRequestOverlayPermission,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.5.dp, if (overlayGranted) MalliColors.Teal else MalliColors.Navy),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                    ) {
+                        Text(
+                            text = if (overlayGranted) {
+                                "✅ Botón 'Volver a MALLI' activo sobre WhatsApp/YouTube"
+                            } else {
+                                "🪟 Activar botón 'Volver a MALLI' sobre WhatsApp/YouTube"
+                            },
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (overlayGranted) MalliColors.Teal else MalliColors.Navy,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    if (isXiaomiDevice() && overlayGranted) {
+                        TextButton(
+                            onClick = { openXiaomiBackgroundPopupPermission(context) },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text(
+                                "📱 Xiaomi/Redmi: activar 'Ventanas emergentes en segundo plano'",
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MalliColors.Navy,
+                                textAlign = TextAlign.Center
+                            )
+                        }
+                    }
+
+                    // Paso 2B: Establecer MALLI como pantalla de inicio (1 toque)
+                    OutlinedButton(
+                        onClick = onSetAsHomeLauncher,
+                        shape = RoundedCornerShape(14.dp),
+                        border = BorderStroke(1.5.dp, if (isHomeDefault) MalliColors.Teal else MalliColors.Navy),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 58.dp)
+                    ) {
+                        Text(
+                            text = if (isHomeDefault) {
+                                "✅ MALLI ya es tu pantalla de inicio"
+                            } else {
+                                "🏠 Poner MALLI como pantalla de inicio"
+                            },
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isHomeDefault) MalliColors.Teal else MalliColors.Navy,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    // Entrar a MALLI
+                    Button(
+                        onClick = onStartUsingMalliNow,
+                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
+                    ) {
+                        Text(
+                            text = "✅ Empezar a usar MALLI ahora",
+                            fontSize = 18.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    TextButton(
+                        onClick = onOpenAdvancedFamilySettings,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "⚙️ Opciones avanzadas para familiares (opcional)",
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = MalliColors.InkMuted,
                             textAlign = TextAlign.Center
                         )
                     }
                 }
-
-                // Paso 3: Entrar directo a MALLI sin barreras
-                Button(
-                    onClick = onStartUsingMalliNow,
-                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
-                    shape = RoundedCornerShape(14.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 16.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
-                ) {
-                    Text(
-                        text = "✅ 3. Empezar a usar MALLI ahora",
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        textAlign = TextAlign.Center
-                    )
-                }
-
-                TextButton(
-                    onClick = onOpenAdvancedFamilySettings,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = "⚙️ Opciones avanzadas para familiares (opcional)",
-                        fontSize = 14.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        color = MalliColors.InkMuted,
-                        textAlign = TextAlign.Center
-                    )
-                }
             }
+        }
+    }
+}
+
+fun openExitMalliLauncherChooser(context: Context) {
+    val candidates = listOf(
+        Intent(Settings.ACTION_HOME_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Settings.ACTION_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    for (intent in candidates) {
+        try {
+            context.startActivity(intent)
+            return
+        } catch (_: Exception) {
         }
     }
 }

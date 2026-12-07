@@ -73,6 +73,7 @@ import com.agetech.malli.ui.buildHomeRoleIntent
 import com.agetech.malli.ui.buildVpnPrepareIntent
 import com.agetech.malli.ui.isHomeRoleHeld
 import com.agetech.malli.ui.isXiaomiDevice
+import com.agetech.malli.ui.openExitMalliLauncherChooser
 import com.agetech.malli.ui.openXiaomiBackgroundPopupPermission
 import com.agetech.malli.ui.theme.MalliColors
 import com.agetech.malli.ui.theme.MalliSubScreenHeader
@@ -137,12 +138,14 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val seniorOnboardingDoneState = mutableStateOf(false)
     private val isHomeDefaultState = mutableStateOf(false)
     private val corePermissionsReadyState = mutableStateOf(false)
+    private val permissionsStepDoneState = mutableStateOf(false)
     private val overlayGrantedState = mutableStateOf(false)
     private val refreshTick = mutableIntStateOf(0)
 
     private val runtimePermsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
     ) { results ->
+        permissionsStepDoneState.value = true
         if (results[Manifest.permission.READ_CONTACTS] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         ) {
@@ -855,10 +858,12 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (!seniorDone) {
                     QuickStartWelcomeScreen(
+                        permissionsStepDone = permissionsStepDoneState.value,
                         corePermissionsReady = corePermissionsReadyState.value,
                         isHomeDefault = isHomeDefaultState.value,
                         overlayGranted = overlayGrantedState.value,
                         onRequestCorePermissions = { requestAllBasicPermissions() },
+                        onSkipPermissionsToLauncherStep = { permissionsStepDoneState.value = true },
                         onSetAsHomeLauncher = { requestHomeRoleOneTap() },
                         onRequestOverlayPermission = { requestOverlayPermissionScreen() },
                         onStartUsingMalliNow = {
@@ -1302,6 +1307,18 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 onRequestHomeRole = { requestHomeRoleOneTap() },
                                 onRequestDialerRole = { requestDialerRole() },
                                 onRequestVpnShield = { requestVpnShield() },
+                                onExitMalliToNormalPhone = {
+                                    wakeWordController?.stop()
+                                    hideFloatingOverlayPill()
+                                    speak("Abriendo la opción para elegir la pantalla normal de tu teléfono.")
+                                    openExitMalliLauncherChooser(this@MainLauncherActivity)
+                                },
+                                onRestartWelcomeFlow = {
+                                    repo.seniorOnboardingDone = false
+                                    seniorOnboardingDoneState.value = false
+                                    permissionsStepDoneState.value = false
+                                    currentRouteState.value = "home"
+                                },
                                 onSpeak = { speak(it) },
                                 onBack = { currentRouteState.value = "home" },
                                 onHelp = { speak("Esta pantalla es para familiares. Aquí se configura el tamaño de letra, los contactos, protecciones opcionales y actualizaciones.") }

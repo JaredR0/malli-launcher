@@ -45,6 +45,8 @@ fun FamilySettingsScreen(
     onRequestHomeRole: () -> Unit,
     onRequestDialerRole: () -> Unit,
     onRequestVpnShield: () -> Unit,
+    onExitMalliToNormalPhone: () -> Unit,
+    onRestartWelcomeFlow: () -> Unit,
     onSpeak: (String) -> Unit,
     onBack: () -> Unit,
     onHelp: () -> Unit
@@ -511,6 +513,21 @@ fun FamilySettingsScreen(
                         modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
                     ) {
                         Text("📊 Exportar métricas anónimas (Estudio Piloto)", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    }
+                    OutlinedButton(
+                        onClick = onRestartWelcomeFlow,
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                    ) {
+                        Text("🔁 Volver a mostrar bienvenida y permisos", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    }
+                    Button(
+                        onClick = onExitMalliToNormalPhone,
+                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                    ) {
+                        Text("🚪 Salir de MALLI (Volver al teléfono normal)", fontWeight = FontWeight.Bold)
                     }
                 }
             }
