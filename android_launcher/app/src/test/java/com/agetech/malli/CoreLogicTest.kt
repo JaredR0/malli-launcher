@@ -5,6 +5,7 @@ import com.agetech.malli.data.DoctorValidation
 import com.agetech.malli.data.MedicalProfile
 import com.agetech.malli.data.MedicationItem
 import com.agetech.malli.data.QrCodeEncoder
+import com.agetech.malli.security.MalliGuardianAccessibilityService
 import com.agetech.malli.security.PhishingAnalyzer
 import com.agetech.malli.security.SafeWebScanner
 import com.agetech.malli.system.CaregiverLocationResponder
@@ -194,5 +195,11 @@ class CoreLogicTest {
         assertTrue(MalliWakeWordController.containsWakeWord("Malli sube el brillo"))
         assertTrue(MalliWakeWordController.containsWakeWord("oye mali llama a casa"))
         assertFalse(MalliWakeWordController.containsWakeWord("pásame el pan por favor"))
+
+        assertTrue(MalliGuardianAccessibilityService.isReadySkipAdLabel("Omitir"))
+        assertTrue(MalliGuardianAccessibilityService.isReadySkipAdLabel("Saltar anuncio"))
+        assertTrue(MalliGuardianAccessibilityService.isReadySkipAdLabel("Skip"))
+        assertFalse(MalliGuardianAccessibilityService.isReadySkipAdLabel("Omitir en 4"))
+        assertFalse(MalliGuardianAccessibilityService.isReadySkipAdLabel("Saltar anuncio en 3 s"))
     }
 }

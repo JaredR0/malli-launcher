@@ -19,6 +19,7 @@ import android.widget.Button
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import com.agetech.malli.MainLauncherActivity
 import com.agetech.malli.MalliApp
@@ -103,30 +104,33 @@ class MalliOverlayService : Service() {
         }
     }
 
+    private fun dp(value: Int): Int =
+        TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
+
+    /**
+     * Isla superior ultra-compacta e integrada en la barra de estado (estilo Dynamic Island),
+     * sin burbujas flotantes estorbosas sobre el video o los chats.
+     */
     private fun showFloatingHomePill(isYouTube: Boolean) {
         removePill()
-        val row = LinearLayout(this).apply {
+        val island = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
-            setPadding(12, 10, 12, 10)
+            setPadding(dp(12), dp(4), dp(12), dp(4))
             background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E61B365D"))
-                cornerRadius = 48f
-                setStroke(3, Color.WHITE)
+                setColor(Color.parseColor("#E60F172A"))
+                cornerRadius = dp(20).toFloat()
             }
+            elevation = dp(4).toFloat()
         }
 
-        val btnHome = Button(this).apply {
-            text = if (isYouTube) "🏠 Inicio" else "🏠 Volver a MALLI"
+        val btnHome = TextView(this).apply {
+            text = "🏠 Volver a MALLI"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
             typeface = Typeface.DEFAULT_BOLD
-            isAllCaps = false
-            setPadding(22, 10, 22, 10)
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1D6352"))
-                cornerRadius = 36f
-            }
+            gravity = Gravity.CENTER
+            setPadding(dp(4), dp(3), dp(4), dp(3))
             setOnClickListener {
                 val homeIntent = Intent(this@MalliOverlayService, MainLauncherActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -135,69 +139,67 @@ class MalliOverlayService : Service() {
                 removePill()
             }
         }
-        row.addView(btnHome)
+        island.addView(btnHome)
 
         if (isYouTube) {
-            val sp1 = View(this).apply { layoutParams = LinearLayout.LayoutParams(10, 1) }
-            row.addView(sp1)
+            val divider = View(this).apply {
+                setBackgroundColor(Color.parseColor("#4DFFFFFF"))
+                layoutParams = LinearLayout.LayoutParams(dp(1), dp(14)).apply {
+                    marginStart = dp(8)
+                    marginEnd = dp(8)
+                }
+            }
+            island.addView(divider)
 
-            val btnFull = Button(this).apply {
+            val btnFull = TextView(this).apply {
                 text = "⛶ Agrandar"
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
+                setTextColor(Color.parseColor("#7DD3FC"))
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
                 typeface = Typeface.DEFAULT_BOLD
-                isAllCaps = false
-                setPadding(20, 10, 20, 10)
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#254A7C"))
-                    cornerRadius = 36f
-                }
+                gravity = Gravity.CENTER
+                setPadding(dp(4), dp(3), dp(4), dp(3))
                 setOnClickListener {
-                    MalliGuardianAccessibilityService.toggleYouTubeFullscreen(expand = true)
-                }
-            }
-            row.addView(btnFull)
-
-            val sp2 = View(this).apply { layoutParams = LinearLayout.LayoutParams(10, 1) }
-            row.addView(sp2)
-
-            val btnMic = Button(this).apply {
-                text = "🎙️ Malli"
-                setTextColor(Color.WHITE)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 14f)
-                typeface = Typeface.DEFAULT_BOLD
-                isAllCaps = false
-                setPadding(18, 10, 18, 10)
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#132846"))
-                    cornerRadius = 36f
-                }
-                setOnClickListener {
-                    val voiceIntent = Intent(this@MalliOverlayService, MainLauncherActivity::class.java).apply {
-                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                        putExtra("open_voice_assistant", true)
+                    val ok = MalliGuardianAccessibilityService.toggleYouTubeFullscreen(expand = true)
+                    if (!ok) {
+                        Toast.makeText(
+                            this@MalliOverlayService,
+                            "Activa Accesibilidad → MALLI una sola vez para agrandar YouTube y saltar anuncios.",
+                            Toast.LENGTH_LONG
+                        ).show()
+                        try {
+                            startActivity(
+                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) {
+                        }
                     }
-                    startActivity(voiceIntent)
                 }
             }
-            row.addView(btnMic)
+            island.addView(btnFull)
         }
 
         val params = WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
+                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.END
-            x = 20
-            y = 110
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            x = 0
+            y = dp(4)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                layoutInDisplayCutoutMode =
+                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
+            }
         }
 
         try {
-            windowManager?.addView(row, params)
-            pillView = row
+            windowManager?.addView(island, params)
+            pillView = island
         } catch (_: Exception) {
         }
     }
