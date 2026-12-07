@@ -46,6 +46,7 @@ import com.agetech.malli.security.MalliGuardianAccessibilityService
 import com.agetech.malli.system.MalliInCallService
 import com.agetech.malli.system.MalliOverlayService
 import com.agetech.malli.system.MalliRingtonePlayer
+import com.agetech.malli.system.MalliWakeWordController
 import com.agetech.malli.system.MedicationAlarmReceiver
 import com.agetech.malli.system.NetworkHealthMonitor
 import com.agetech.malli.system.RingtoneGuardian
@@ -71,6 +72,8 @@ import com.agetech.malli.ui.buildDialerRoleIntent
 import com.agetech.malli.ui.buildHomeRoleIntent
 import com.agetech.malli.ui.buildVpnPrepareIntent
 import com.agetech.malli.ui.isHomeRoleHeld
+import com.agetech.malli.ui.isXiaomiDevice
+import com.agetech.malli.ui.openXiaomiBackgroundPopupPermission
 import com.agetech.malli.ui.theme.MalliColors
 import com.agetech.malli.ui.theme.MalliSubScreenHeader
 import com.agetech.malli.ui.theme.MalliTheme
@@ -96,9 +99,14 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private lateinit var telemetry: PilotTelemetryExporter
     private var tts: TextToSpeech? = null
     private var ttsReady = false
+    private var wakeWordController: MalliWakeWordController? = null
+    private var pendingCallAfterPerm: Triple<String, String, Boolean>? = null
+    private var pendingImportContactsAfterPerm = false
+    private var overlayPromptShownThisSession = false
 
     private val currentRouteState = mutableStateOf("home")
     private val activePersistentAlert = mutableStateOf<PersistentAlertPayload?>(null)
+    private val pendingOverlayLaunchState = mutableStateOf<Pair<String, String>?>(null)
     private val voiceDialogOpen = mutableStateOf(false)
     private val voiceFeedbackText = mutableStateOf("Toca el botón azul para hablar o elige una opción rápida.")
     private val googleQueryState = mutableStateOf("")
@@ -117,6 +125,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val flashlightState = mutableStateOf(false)
 
     private val contactsState = mutableStateOf<List<FamilyContact>>(emptyList())
+    private val ownPhoneNumberState = mutableStateOf("")
     private val recordsState = mutableStateOf<List<ClinicalRecord>>(emptyList())
     private val eventsState = mutableStateOf<List<CalendarEventItem>>(emptyList())
     private val alarmsState = mutableStateOf<List<PersonalAlarmItem>>(emptyList())
@@ -127,12 +136,33 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val familySetupDoneState = mutableStateOf(false)
     private val seniorOnboardingDoneState = mutableStateOf(false)
     private val isHomeDefaultState = mutableStateOf(false)
+    private val corePermissionsReadyState = mutableStateOf(false)
+    private val overlayGrantedState = mutableStateOf(false)
     private val refreshTick = mutableIntStateOf(0)
 
     private val runtimePermsLauncher = registerForActivityResult(
         ActivityResultContracts.RequestMultiplePermissions()
-    ) {
+    ) { results ->
+        if (results[Manifest.permission.READ_CONTACTS] == true ||
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            val synced = repo.syncRealDeviceContacts(this)
+            contactsState.value = synced
+            if (pendingImportContactsAfterPerm) {
+                pendingImportContactsAfterPerm = false
+                speak(if (synced.isNotEmpty()) "Listo, traje ${synced.size} contactos de tu teléfono." else "No encontré contactos guardados en el teléfono.")
+            }
+        }
+        ownPhoneNumberState.value = repo.myOwnPhoneNumber
         refreshSystemSnapshot()
+
+        // Ejecutar llamada directa pendiente apenas se concede CALL_PHONE
+        val pending = pendingCallAfterPerm
+        if (pending != null) {
+            pendingCallAfterPerm = null
+            placePhoneCall(pending.first, pending.second, pending.third, allowPermPrompt = false)
+        }
+        syncWakeWordState()
     }
 
     private val homeRoleLauncher = registerForActivityResult(
@@ -165,6 +195,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 handleVoicePhrase(spoken)
             }
         }
+        syncWakeWordState()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -180,6 +211,22 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         habits = HabitLearner(repo)
         telemetry = PilotTelemetryExporter(repo)
         tts = TextToSpeech(this, this)
+        wakeWordController = MalliWakeWordController(this) { spoken ->
+            runOnUiThread {
+                val action = VoiceCommandProcessor.parse(spoken)
+                if (action is VoiceCommandProcessor.CommandAction.WakeOnly) {
+                    voiceDialogOpen.value = true
+                    voiceFeedbackText.value = "Aquí estoy, te escucho. ¿Qué necesitas?"
+                    speak("Aquí estoy, te escucho.")
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        launchVoiceRecognizer()
+                    }, 650L)
+                } else {
+                    handleVoicePhrase(spoken)
+                    syncWakeWordState()
+                }
+            }
+        }
 
         loadStateFromVault()
         handleIncomingIntent(intent)
@@ -210,14 +257,40 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             telemetry.increment("accidental_mutes_prevented")
         }
         RingtoneGuardian.extendScreenTimeoutForSeniors(this)
+        if (contactsState.value.isEmpty() &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            repo.syncRealDeviceContacts(this)
+        }
         loadStateFromVault()
         refreshSystemSnapshot()
+        syncWakeWordState()
+    }
+
+    override fun onPause() {
+        wakeWordController?.stop()
+        super.onPause()
     }
 
     override fun onDestroy() {
+        wakeWordController?.destroy()
         tts?.stop()
         tts?.shutdown()
         super.onDestroy()
+    }
+
+    private fun syncWakeWordState() {
+        val shouldListen = seniorOnboardingDoneState.value &&
+            repo.wakeWordEnabled &&
+            !voiceDialogOpen.value &&
+            currentRouteState.value != "sos" &&
+            MalliInCallService.liveCall.value == null &&
+            activePersistentAlert.value == null
+        if (shouldListen) {
+            wakeWordController?.start()
+        } else {
+            wakeWordController?.stop()
+        }
     }
 
     override fun onInit(status: Int) {
@@ -270,6 +343,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private fun loadStateFromVault() {
         contactsState.value = repo.getContacts()
+        ownPhoneNumberState.value = repo.myOwnPhoneNumber
         recordsState.value = repo.getClinicalRecords()
         eventsState.value = repo.getCalendarEvents()
         alarmsState.value = repo.getPersonalAlarms()
@@ -287,6 +361,33 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         brightnessState.intValue = RingtoneGuardian.getBrightnessPercent(this)
         volumeState.intValue = RingtoneGuardian.getVolumePercent(this)
         isHomeDefaultState.value = isHomeRoleHeld(this)
+        overlayGrantedState.value = Settings.canDrawOverlays(this)
+        val hasCall = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        val hasContacts = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        val hasMic = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        corePermissionsReadyState.value = hasCall && hasContacts && hasMic
+    }
+
+    private fun requestOverlayPermissionScreen() {
+        try {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun importDeviceContactsNow() {
+        val granted = ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        if (!granted) {
+            pendingImportContactsAfterPerm = true
+            runtimePermsLauncher.launch(arrayOf(Manifest.permission.READ_CONTACTS))
+        } else {
+            val synced = repo.syncRealDeviceContacts(this)
+            contactsState.value = synced
+            speak(if (synced.isNotEmpty()) "Listo, cargué ${synced.size} contactos reales de tu teléfono." else "No encontré contactos guardados en el teléfono.")
+        }
     }
 
     private fun requestHomeRoleOneTap() {
@@ -315,6 +416,9 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Manifest.permission.RECEIVE_SMS,
             Manifest.permission.SEND_SMS
         )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            perms.add(Manifest.permission.READ_PHONE_NUMBERS)
+        }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             perms.add(Manifest.permission.POST_NOTIFICATIONS)
             perms.add(Manifest.permission.READ_MEDIA_IMAGES)
@@ -375,11 +479,20 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun launchExternalAppWithPill(packageName: String, friendlyName: String) {
+    private fun launchExternalAppWithPill(packageName: String, friendlyName: String, skipOverlayPrompt: Boolean = false) {
+        if (!skipOverlayPrompt && !Settings.canDrawOverlays(this) && !overlayPromptShownThisSession) {
+            overlayPromptShownThisSession = true
+            pendingOverlayLaunchState.value = packageName to friendlyName
+            return
+        }
         val launch = packageManager.getLaunchIntentForPackage(packageName)
         if (launch != null) {
             showFloatingOverlayPill(isYouTube = packageName == "com.google.android.youtube")
-            speak("Abriendo $friendlyName. Cuando quieras volver, toca el botón verde arriba para regresar a MALLI.")
+            if (Settings.canDrawOverlays(this)) {
+                speak("Abriendo $friendlyName. Cuando quieras volver, toca el botón verde arriba para regresar a MALLI.")
+            } else {
+                speak("Abriendo $friendlyName.")
+            }
             launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             startActivity(launch)
         } else {
@@ -387,9 +500,20 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun placePhoneCall(phone: String, name: String, withSpeaker: Boolean) {
+    private fun placePhoneCall(
+        phone: String,
+        name: String,
+        withSpeaker: Boolean,
+        allowPermPrompt: Boolean = true
+    ) {
         val clean = phone.replace(Regex("[^0-9+*#]"), "")
         if (clean.isBlank()) return
+        val hasCallPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
+        if (!hasCallPerm && allowPermPrompt) {
+            pendingCallAfterPerm = Triple(phone, name, withSpeaker)
+            runtimePermsLauncher.launch(arrayOf(Manifest.permission.CALL_PHONE))
+            return
+        }
         habits.recordCallTo(name)
         repo.lastMissedCaller = null
         missedCallerState.value = null
@@ -398,7 +522,6 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             RingtoneGuardian.setSpeakerphone(this, true)
         }
         speak("Llamando a $name.")
-        val hasCallPerm = ContextCompat.checkSelfPermission(this, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED
         val intent = Intent(
             if (hasCallPerm) Intent.ACTION_CALL else Intent.ACTION_DIAL,
             Uri.parse("tel:$clean")
@@ -438,6 +561,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun launchVoiceRecognizer() {
+        wakeWordController?.stop()
         val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
             putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
             putExtra(RecognizerIntent.EXTRA_LANGUAGE, "es-MX")
@@ -626,8 +750,13 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             is VoiceCommandProcessor.CommandAction.ReadOwnNumber -> {
                 val num = repo.myOwnPhoneNumber
-                voiceFeedbackText.value = "Tu número propio es: $num"
-                speak("Tu número de teléfono es $num")
+                val msg = if (num.isNotBlank()) {
+                    "Tu número propio es: $num"
+                } else {
+                    "Tu chip no mostró el número automáticamente. Puedes anotarlo una sola vez en Llamar y Teléfono."
+                }
+                voiceFeedbackText.value = msg
+                speak(msg)
             }
             is VoiceCommandProcessor.CommandAction.ReadNextMedication -> {
                 val med = recordsState.value.firstOrNull()?.medications?.firstOrNull()
@@ -672,7 +801,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 speak("Listo, puse las letras más grandes para que leas con calma.")
             }
             is VoiceCommandProcessor.CommandAction.Unknown -> {
-                voiceFeedbackText.value = "Escuché \"${action.original}\". Prueba decir: Sube el brillo, Toma una foto, Pon boleros o Llama a María."
+                voiceFeedbackText.value = "Escuché \"${action.original}\". Prueba decir: Sube el brillo, Toma una foto, Abre YouTube o Llama a mi familia."
                 speak("No entendí esa indicación. Puedes probar diciendo: sube el brillo, toma una foto, o llama a tu familia.")
             }
         }
@@ -726,16 +855,28 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             Surface(modifier = Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
                 if (!seniorDone) {
                     QuickStartWelcomeScreen(
+                        corePermissionsReady = corePermissionsReadyState.value,
                         isHomeDefault = isHomeDefaultState.value,
+                        overlayGranted = overlayGrantedState.value,
+                        onRequestCorePermissions = { requestAllBasicPermissions() },
                         onSetAsHomeLauncher = { requestHomeRoleOneTap() },
+                        onRequestOverlayPermission = { requestOverlayPermissionScreen() },
                         onStartUsingMalliNow = {
                             repo.familySetupCompleted = true
                             repo.seniorOnboardingDone = true
                             familySetupDoneState.value = true
                             seniorOnboardingDoneState.value = true
+                            if (ContextCompat.checkSelfPermission(this@MainLauncherActivity, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                                contactsState.value = repo.syncRealDeviceContacts(this@MainLauncherActivity)
+                            }
+                            ownPhoneNumberState.value = repo.myOwnPhoneNumber
+                            if (buildVpnPrepareIntent(this@MainLauncherActivity) == null) {
+                                startDnsShieldService()
+                            }
                             recordsState.value.firstOrNull()?.let {
                                 MedicationAlarmReceiver.scheduleNextRecordAlarms(this@MainLauncherActivity, it)
                             }
+                            syncWakeWordState()
                             speak("Hola, soy MALLI. Ya estoy listo para ayudarte con tu teléfono.")
                         },
                         onOpenAdvancedFamilySettings = {
@@ -877,9 +1018,20 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 ) {
                                     Button(
                                         onClick = {
-                                            ensureFeaturePermission(Manifest.permission.RECORD_AUDIO)
-                                            voiceDialogOpen.value = true
-                                            speak("Te escucho. ¿Qué necesitas?")
+                                            wakeWordController?.stop()
+                                            val hasMic = ContextCompat.checkSelfPermission(
+                                                this@MainLauncherActivity,
+                                                Manifest.permission.RECORD_AUDIO
+                                            ) == PackageManager.PERMISSION_GRANTED
+                                            if (!hasMic) {
+                                                ensureFeaturePermission(Manifest.permission.RECORD_AUDIO)
+                                                voiceDialogOpen.value = true
+                                                voiceFeedbackText.value = "Acepta el permiso de micrófono para hablar con MALLI."
+                                            } else {
+                                                voiceDialogOpen.value = true
+                                                voiceFeedbackText.value = "Te escucho... dime qué necesitas."
+                                                launchVoiceRecognizer()
+                                            }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                                         shape = RoundedCornerShape(14.dp),
@@ -954,6 +1106,17 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                             }
                                         )
                                         "location" -> ensureFeaturePermission(Manifest.permission.ACCESS_FINE_LOCATION)
+                                        "speaker" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                                            val btPerms = listOf(
+                                                Manifest.permission.BLUETOOTH_CONNECT,
+                                                Manifest.permission.BLUETOOTH_SCAN
+                                            ).filter {
+                                                ContextCompat.checkSelfPermission(this@MainLauncherActivity, it) != PackageManager.PERMISSION_GRANTED
+                                            }
+                                            if (btPerms.isNotEmpty()) {
+                                                runtimePermsLauncher.launch(btPerms.toTypedArray())
+                                            }
+                                        }
                                     }
                                     currentRouteState.value = next
                                 }
@@ -961,7 +1124,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                             "calls" -> CallsAndInCallScreen(
                                 fontBump = fontBump,
-                                myOwnNumber = repo.myOwnPhoneNumber,
+                                myOwnNumber = ownPhoneNumberState.value,
                                 contacts = contactsState.value,
                                 liveCall = liveCall,
                                 selectedRingtoneId = selectedRingtoneState.value,
@@ -972,6 +1135,12 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 },
                                 onPreviewRingtone = { id ->
                                     MalliRingtonePlayer.previewOnce(this@MainLauncherActivity, id)
+                                },
+                                onImportDeviceContacts = { importDeviceContactsNow() },
+                                onSaveOwnPhoneNumber = { num ->
+                                    repo.myOwnPhoneNumber = num
+                                    ownPhoneNumberState.value = num
+                                    speak("Número guardado.")
                                 },
                                 onPlacePhoneCall = { p, n, spk -> placePhoneCall(p, n, spk) },
                                 onPlaceWhatsAppVideo = { c -> openWhatsAppForContact(c) },
@@ -1189,18 +1358,68 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             "music" -> YouTubeMusicBridgeScreen(
                                 fontBump = fontBump,
                                 onSearchYouTube = { q -> openYouTubeSearch(q) },
+                                onOpenYouTubeHome = { launchExternalAppWithPill("com.google.android.youtube", "YouTube") },
                                 onBack = { currentRouteState.value = "home" },
-                                onHelp = { speak("Elige un género musical o escribe el nombre de un artista para escucharlo en YouTube.") }
+                                onHelp = { speak("Escribe lo que quieras ver o escuchar y toca Buscar en YouTube, o abre YouTube directamente.") }
                             )
                         }
                     }
+                }
+
+                // Aviso de 1 vez si falta el permiso de botón flotante "Volver a MALLI" al abrir WhatsApp/Messenger/YouTube
+                val pendingExt = pendingOverlayLaunchState.value
+                if (pendingExt != null) {
+                    AlertDialog(
+                        onDismissRequest = { pendingOverlayLaunchState.value = null },
+                        title = { Text("🪟 Botón 'Volver a MALLI' encima", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
+                        text = {
+                            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(
+                                    "Para que aparezca el botón flotante 'Volver a MALLI' encima de ${pendingExt.second}, activa el permiso 'Mostrar sobre otras apps' una sola vez.",
+                                    fontSize = (15f * fontBump).sp
+                                )
+                                if (isXiaomiDevice()) {
+                                    Text(
+                                        "En teléfonos Xiaomi/Redmi también conviene permitir 'Ventanas emergentes en segundo plano'.",
+                                        fontSize = 13.sp,
+                                        color = MalliColors.InkMuted
+                                    )
+                                }
+                            }
+                        },
+                        confirmButton = {
+                            Button(
+                                onClick = {
+                                    pendingOverlayLaunchState.value = null
+                                    requestOverlayPermissionScreen()
+                                },
+                                colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal)
+                            ) {
+                                Text("Activar botón ahora", fontWeight = FontWeight.Bold)
+                            }
+                        },
+                        dismissButton = {
+                            TextButton(
+                                onClick = {
+                                    val (pkg, name) = pendingExt
+                                    pendingOverlayLaunchState.value = null
+                                    launchExternalAppWithPill(pkg, name, skipOverlayPrompt = true)
+                                }
+                            ) {
+                                Text("Abrir ${pendingExt.second}")
+                            }
+                        }
+                    )
                 }
 
                 // Modal de Asistente por Voz "Malli"
                 if (voiceDialogOpen.value) {
                     var typedCmd by remember { mutableStateOf("") }
                     AlertDialog(
-                        onDismissRequest = { voiceDialogOpen.value = false },
+                        onDismissRequest = {
+                            voiceDialogOpen.value = false
+                            syncWakeWordState()
+                        },
                         title = { Text("🎙️ Asistente MALLI", fontWeight = FontWeight.Bold) },
                         text = {
                             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -1253,7 +1472,10 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                             }
                         },
                         confirmButton = {
-                            TextButton(onClick = { voiceDialogOpen.value = false }) {
+                            TextButton(onClick = {
+                                voiceDialogOpen.value = false
+                                syncWakeWordState()
+                            }) {
                                 Text("Cerrar", fontWeight = FontWeight.Bold)
                             }
                         }
@@ -1363,6 +1585,7 @@ private fun MessagingBridgeScreen(
 private fun YouTubeMusicBridgeScreen(
     fontBump: Float,
     onSearchYouTube: (String) -> Unit,
+    onOpenYouTubeHome: () -> Unit,
     onBack: () -> Unit,
     onHelp: () -> Unit
 ) {
@@ -1374,36 +1597,42 @@ private fun YouTubeMusicBridgeScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        MalliSubScreenHeader("🎵 YouTube Música y Videos", fontBump, onBack, onHelp)
+        MalliSubScreenHeader("▶️ YouTube Videos y Música", fontBump, onBack, onHelp)
+        Button(
+            onClick = onOpenYouTubeHome,
+            colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 60.dp)
+        ) {
+            Text("▶️ Abrir YouTube", fontSize = (18f * fontBump).sp, fontWeight = FontWeight.Bold)
+        }
         OutlinedTextField(
             value = query,
             onValueChange = { query = it },
-            label = { Text("Escribe una canción o cantante") },
+            label = { Text("Buscar un video, noticia o canción") },
             singleLine = true,
             modifier = Modifier.fillMaxWidth()
         )
         Button(
-            onClick = { onSearchYouTube(query) },
+            onClick = { if (query.isNotBlank()) onSearchYouTube(query) else onOpenYouTubeHome() },
             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
             shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
         ) {
-            Text("▶️ Buscar en YouTube", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
+            Text("🔍 Buscar en YouTube", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold)
         }
-        Text("Accesos rápidos de música:", fontSize = (17f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
-        listOf(
-            "Boleros clásicos inolvidables",
-            "Rancheras y música mexicana",
-            "Marimba y música tradicional",
-            "Música instrumental tranquila para descansar"
-        ).forEach { preset ->
-            OutlinedButton(
-                onClick = { onSearchYouTube(preset) },
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
-            ) {
-                Text("🎶 $preset", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
-            }
+        Card(
+            colors = CardDefaults.cardColors(containerColor = MalliColors.SafeBg),
+            border = BorderStroke(1.dp, MalliColors.SafeBorder),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                "Consejo: mientras ves un video, arriba tendrás los botones 'Agrandar' (pantalla completa acostada) y 'Volver a MALLI'. Si aparece el botón 'Saltar anuncio', MALLI lo presiona solo.",
+                fontSize = (14f * fontBump).sp,
+                color = MalliColors.SafeInk,
+                modifier = Modifier.padding(12.dp)
+            )
         }
     }
 }

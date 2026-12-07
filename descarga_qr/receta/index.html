@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Receta y Ficha Médica — MALLI</title>
+  <style>
+    :root { --bg:#f5f7fa; --card:#fff; --navy:#1b365d; --teal:#1d6352; --ink:#102033; --muted:#46586e; --border:#d5dfea; --danger:#7f1d1d; }
+    * { box-sizing:border-box; }
+    body { margin:0; font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; background:var(--bg); color:var(--ink); padding:20px 14px 48px; }
+    .wrap { max-width:560px; margin:0 auto; display:flex; flex-direction:column; gap:14px; }
+    .hero { background:var(--navy); color:#fff; border-radius:18px; padding:20px; text-align:center; }
+    .hero h1 { margin:0 0 6px; font-size:23px; }
+    .hero p { margin:0; opacity:0.88; font-size:14px; }
+    .card { background:var(--card); border:1.5px solid var(--border); border-radius:16px; padding:18px; display:flex; flex-direction:column; gap:10px; }
+    .row { background:var(--bg); border-radius:10px; padding:10px 12px; }
+    .lbl { font-size:12px; color:var(--muted); font-weight:700; text-transform:uppercase; }
+    .val { font-size:17px; font-weight:700; color:var(--navy); margin-top:2px; }
+    .danger { color:var(--danger); }
+    .btn { display:block; width:100%; background:var(--teal); color:#fff; border:none; border-radius:12px; padding:14px; font-size:16px; font-weight:700; cursor:pointer; text-align:center; text-decoration:none; }
+  </style>
+</head>
+<body>
+  <main class="wrap">
+    <section class="hero">
+      <h1>🩺 Ficha y Receta Médica MALLI</h1>
+      <p>Resumen verificado compartido directamente desde el teléfono del paciente</p>
+    </section>
+
+    <section class="card" id="recipeCard">
+      <div class="row"><div class="lbl">Médico</div><div class="val" id="vDoc">Sin receta cargada todavía</div></div>
+      <div class="row"><div class="lbl">Tipo de sangre</div><div class="val" id="vBlood">—</div></div>
+      <div class="row"><div class="lbl">Alergias</div><div class="val danger" id="vAllergy">Ninguna registrada</div></div>
+      <div class="row"><div class="lbl">Medicamento y horario</div><div class="val" id="vMed">Abre "Mi Doctor → Cargar receta" en el teléfono MALLI para guardar una receta nueva.</div></div>
+      <button class="btn" onclick="window.print()">🖨️ Imprimir o guardar PDF</button>
+    </section>
+  </main>
+
+  <script>
+    (function () {
+      var params = new URLSearchParams(window.location.search);
+      var doc = params.get("d");
+      var blood = params.get("s");
+      var allergy = params.get("a");
+      var med = params.get("m");
+      if (doc) document.getElementById("vDoc").textContent = doc;
+      if (blood) document.getElementById("vBlood").textContent = blood;
+      if (allergy) document.getElementById("vAllergy").textContent = allergy;
+      if (med) document.getElementById("vMed").textContent = med;
+    })();
+  </script>
+</body>
+</html>

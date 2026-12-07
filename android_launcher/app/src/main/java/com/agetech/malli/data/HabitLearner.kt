@@ -2,7 +2,8 @@ package com.agetech.malli.data
 
 /**
  * Motor local de aprendizaje de hábitos (100% privado en el dispositivo).
- * Observa llamadas frecuentes y citas próximas para mostrar 1 sugerencia amable en Inicio.
+ * Regla anti-molestia: al tocar "Ahora no", la tarjeta desaparece por completo (24 horas)
+ * y jamás entra en carrusel mostrando otras sugerencias seguidas.
  */
 class HabitLearner(private val repo: EncryptedVaultRepository) {
 
@@ -12,6 +13,10 @@ class HabitLearner(private val repo: EncryptedVaultRepository) {
         val actionType: String, // "call", "calendar", "music"
         val targetName: String
     )
+
+    companion object {
+        private const val COOLDOWN_24H_MS = 24L * 60L * 60L * 1000L
+    }
 
     fun recordCallTo(contactName: String) {
         val countKey = "habit_call_count_$contactName"
@@ -25,34 +30,36 @@ class HabitLearner(private val repo: EncryptedVaultRepository) {
         repo.putString("habit_fav_music", query)
     }
 
-    fun dismissSuggestion(id: String) {
-        repo.putString("habit_dismissed_id", id)
+    /** Oculta esta sugerencia permanentemente Y silencia nuevas sugerencias por 24 horas (sin carrusel). */
+    fun dismissSuggestion(id: String, nowMs: Long = System.currentTimeMillis()) {
+        val currentSet = getDismissedIds().toMutableSet()
+        currentSet.add(id)
+        repo.putString("habit_dismissed_ids", currentSet.joinToString("|"))
+        repo.putLong("habit_cooldown_until_ms", nowMs + COOLDOWN_24H_MS)
     }
 
-    fun getTopSuggestion(contacts: List<FamilyContact>, events: List<CalendarEventItem>): ProactiveSuggestion? {
-        val dismissed = repo.getString("habit_dismissed_id", "")
+    private fun getDismissedIds(): Set<String> =
+        repo.getString("habit_dismissed_ids", "")
+            .split("|")
+            .filter { it.isNotBlank() }
+            .toSet()
 
-        // 1. Sugerir llamada si han pasado >= 3 días sin hablar con el contacto principal
-        val primary = contacts.firstOrNull()
-        if (primary != null) {
-            val lastTs = repo.getLong("habit_call_ts_${primary.name}", 0L)
-            val daysAgo = if (lastTs == 0L) 3L else (System.currentTimeMillis() - lastTs) / (1000L * 60 * 60 * 24)
-            val sugId = "call_${primary.name}_$daysAgo"
-            if (daysAgo >= 3 && dismissed != sugId) {
-                return ProactiveSuggestion(
-                    id = sugId,
-                    message = "Hace unos días que no hablas con ${primary.name}. ¿Quieres que la llamemos ahora?",
-                    actionType = "call",
-                    targetName = primary.name
-                )
-            }
-        }
+    fun getTopSuggestion(
+        contacts: List<FamilyContact>,
+        events: List<CalendarEventItem>,
+        nowMs: Long = System.currentTimeMillis()
+    ): ProactiveSuggestion? {
+        // Respetar el descanso de 24h si el usuario tocó "Ahora no"
+        val cooldownUntil = repo.getLong("habit_cooldown_until_ms", 0L)
+        if (nowMs < cooldownUntil) return null
 
-        // 2. Cita médica hoy o mañana
+        val dismissed = getDismissedIds()
+
+        // 1. Cita médica real hoy o mañana
         val docEvent = events.firstOrNull { it.isDoctor && (it.dayGroup == "Hoy" || it.dayGroup == "Mañana") }
         if (docEvent != null) {
             val sugId = "cal_${docEvent.id}"
-            if (dismissed != sugId) {
+            if (sugId !in dismissed) {
                 return ProactiveSuggestion(
                     id = sugId,
                     message = "Recuerda: ${docEvent.dayGroup.lowercase()} a las ${docEvent.time24h} tienes ${docEvent.title}.",
@@ -62,19 +69,24 @@ class HabitLearner(private val repo: EncryptedVaultRepository) {
             }
         }
 
-        // 3. Música favorita habitual
-        val favMusic = repo.getString("habit_fav_music", "")
-        if (favMusic.isNotBlank()) {
-            val sugId = "music_$favMusic"
-            if (dismissed != sugId) {
-                return ProactiveSuggestion(
-                    id = sugId,
-                    message = "¿Te gustaría escuchar \"$favMusic\" como acostumbras?",
-                    actionType = "music",
-                    targetName = favMusic
-                )
+        // 2. Sugerir llamada solo para un contacto real al que YA se le ha llamado antes y pasaron >= 3 días
+        val primary = contacts.firstOrNull()
+        if (primary != null) {
+            val lastTs = repo.getLong("habit_call_ts_${primary.name}", 0L)
+            if (lastTs > 0L) {
+                val daysAgo = (nowMs - lastTs) / COOLDOWN_24H_MS
+                val sugId = "call_${primary.name}_$daysAgo"
+                if (daysAgo >= 3 && sugId !in dismissed) {
+                    return ProactiveSuggestion(
+                        id = sugId,
+                        message = "Hace unos días que no hablas con ${primary.name}. ¿Quieres llamar ahora?",
+                        actionType = "call",
+                        targetName = primary.name
+                    )
+                }
             }
         }
+
         return null
     }
 }

@@ -1,5 +1,6 @@
 package com.agetech.malli.ui
 
+import android.net.Uri
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -54,14 +55,38 @@ fun DoctorModuleScreen(
     var dietText by remember { mutableStateOf("") }
     var medDrafts by remember {
         mutableStateOf(
-            listOf(MedDraft("Losartán", "50 mg", "08:00, 20:00", "Tomar después de comer"))
+            listOf(MedDraft("", "", "08:00", ""))
         )
     }
     var formError by remember { mutableStateOf<String?>(null) }
 
-    val qrSessionUrl = remember(portalBaseUrl) {
-        val code = UUID.randomUUID().toString().replace("-", "").take(8).uppercase()
-        "${portalBaseUrl.trimEnd('/')}/medico/cargar/$code"
+    val qrSessionUrl = remember(portalBaseUrl, records) {
+        val cleanBase = portalBaseUrl.trim().let { raw ->
+            if (raw.isBlank() || raw.contains("127.0.0.1") || raw.contains("localhost")) {
+                "https://jaredr0.github.io/malli-launcher/receta"
+            } else {
+                raw.trimEnd('/')
+            }
+        }
+        val latest = records.firstOrNull()
+        if (latest == null) {
+            "$cleanBase/"
+        } else {
+            val doc = latest.validatedBy.doctorName.take(20)
+            val blood = latest.medicalProfile.bloodType.take(5)
+            val allergy = latest.medicalProfile.allergies.firstOrNull().orEmpty().take(16)
+            val medSummary = latest.medications.take(2).joinToString(",") {
+                "${it.name.take(12)} ${it.schedule24h.firstOrNull().orEmpty()}"
+            }.take(34)
+            val params = buildList {
+                if (doc.isNotBlank()) add("d=${Uri.encode(doc)}")
+                if (blood.isNotBlank()) add("s=${Uri.encode(blood)}")
+                if (allergy.isNotBlank()) add("a=${Uri.encode(allergy)}")
+                if (medSummary.isNotBlank()) add("m=${Uri.encode(medSummary)}")
+            }.joinToString("&")
+            val candidate = if (params.isNotBlank()) "$cleanBase/?$params" else "$cleanBase/"
+            if (candidate.toByteArray(Charsets.UTF_8).size <= 130) candidate else "$cleanBase/?s=${Uri.encode(blood)}"
+        }
     }
     val qrMatrix = remember(qrSessionUrl) { QrCodeEncoder.encode(qrSessionUrl) }
 
@@ -302,14 +327,14 @@ fun DoctorModuleScreen(
             }
         }
 
-        // Alternativa secundaria: QR para portal médico en computadora
+        // Código QR público de la receta (funciona desde cualquier cámara de teléfono)
         OutlinedButton(
             onClick = { showQr = !showQr },
             shape = RoundedCornerShape(12.dp),
             modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
         ) {
             Text(
-                if (showQr) "Ocultar Código QR para computadora" else "📱 Mostrar Código QR (para cargar desde computadora)",
+                if (showQr) "Ocultar Código QR de mi receta" else "📱 Mostrar Código QR de mi receta médica",
                 fontWeight = FontWeight.Bold,
                 color = MalliColors.Navy
             )

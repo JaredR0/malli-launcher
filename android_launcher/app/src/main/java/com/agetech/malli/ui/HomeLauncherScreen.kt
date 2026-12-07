@@ -178,7 +178,7 @@ fun HomeLauncherScreen(
             }
         }
 
-        // Cuadrícula de Aplicaciones Grandes (2 páginas, filas con altura intrínseca que nunca recortan texto)
+        // Cuadrícula de Aplicaciones Grandes (2 páginas: Página 1 con WhatsApp y Messenger al frente)
         if (page == 1) {
             TileRow(
                 left = {
@@ -194,30 +194,30 @@ fun HomeLauncherScreen(
             )
             TileRow(
                 left = {
-                    MalliAppTile("Tomar Foto", Icons.Filled.PhotoCamera, MalliColors.BadgeCamBg, MalliColors.BadgeCamFg, fontBump) {
-                        onNavigate("camera")
+                    MalliAppTile("Messenger", Icons.Filled.Forum, MalliColors.BadgeMsgrBg, MalliColors.BadgeMsgrFg, fontBump) {
+                        onNavigate("messenger_bridge")
                     }
                 },
                 right = {
-                    MalliAppTile("Ver Fotos", Icons.Filled.PhotoLibrary, MalliColors.BadgePhotoBg, MalliColors.BadgePhotoFg, fontBump) {
-                        onNavigate("photos")
+                    MalliAppTile("Tomar Foto", Icons.Filled.PhotoCamera, MalliColors.BadgeCamBg, MalliColors.BadgeCamFg, fontBump) {
+                        onNavigate("camera")
                     }
                 }
             )
             TileRow(
                 left = {
-                    MalliAppTile("YouTube Música", Icons.Filled.PlayCircle, MalliColors.BadgeYtBg, MalliColors.BadgeYtFg, fontBump) {
-                        onNavigate("music")
+                    MalliAppTile("Ver Fotos", Icons.Filled.PhotoLibrary, MalliColors.BadgePhotoBg, MalliColors.BadgePhotoFg, fontBump) {
+                        onNavigate("photos")
                     }
                 },
                 right = {
-                    MalliAppTile("Mi Doctor", Icons.Filled.MedicalServices, MalliColors.BadgeDocBg, MalliColors.BadgeDocFg, fontBump) {
-                        onNavigate("doctor")
+                    MalliAppTile("YouTube", Icons.Filled.PlayCircle, MalliColors.BadgeYtBg, MalliColors.BadgeYtFg, fontBump) {
+                        onNavigate("music")
                     }
                 }
             )
         } else {
-            // Página 2: Tarjeta ancha de Ubicación + 8 cuadros simétricos
+            // Página 2: Tarjeta ancha de Ubicación + 8 herramientas ordenadas
             Card(
                 onClick = { onNavigate("location") },
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
@@ -246,25 +246,25 @@ fun HomeLauncherScreen(
 
             TileRow(
                 left = {
-                    MalliAppTile("Calendario y Alarmas", Icons.Filled.CalendarMonth, MalliColors.BadgeCalBg, MalliColors.BadgeCalFg, fontBump) {
-                        onNavigate("calendar")
+                    MalliAppTile("Mi Doctor", Icons.Filled.MedicalServices, MalliColors.BadgeDocBg, MalliColors.BadgeDocFg, fontBump) {
+                        onNavigate("doctor")
                     }
                 },
                 right = {
-                    MalliAppTile("Buscar en Google", Icons.Filled.Search, MalliColors.BadgeGoogleBg, MalliColors.BadgeGoogleFg, fontBump) {
-                        onNavigate("google")
+                    MalliAppTile("Calendario y Alarmas", Icons.Filled.CalendarMonth, MalliColors.BadgeCalBg, MalliColors.BadgeCalFg, fontBump) {
+                        onNavigate("calendar")
                     }
                 }
             )
             TileRow(
                 left = {
-                    MalliAppTile("Contraseñas", Icons.Filled.Key, MalliColors.BadgePassBg, MalliColors.BadgePassFg, fontBump) {
-                        onNavigate("passwords")
+                    MalliAppTile("Buscar en Google", Icons.Filled.Search, MalliColors.BadgeGoogleBg, MalliColors.BadgeGoogleFg, fontBump) {
+                        onNavigate("google")
                     }
                 },
                 right = {
-                    MalliAppTile("Aplicaciones", Icons.Filled.Apps, MalliColors.BadgeAppsBg, MalliColors.BadgeAppsFg, fontBump) {
-                        onNavigate("appstore")
+                    MalliAppTile("Contraseñas", Icons.Filled.Key, MalliColors.BadgePassBg, MalliColors.BadgePassFg, fontBump) {
+                        onNavigate("passwords")
                     }
                 }
             )
@@ -282,13 +282,13 @@ fun HomeLauncherScreen(
             )
             TileRow(
                 left = {
-                    MalliAppTile("Mensajes SMS", Icons.Filled.Sms, MalliColors.BadgeSmsBg, MalliColors.BadgeSmsFg, fontBump) {
-                        onNavigate("sms_bridge")
+                    MalliAppTile("Aplicaciones", Icons.Filled.Apps, MalliColors.BadgeAppsBg, MalliColors.BadgeAppsFg, fontBump) {
+                        onNavigate("appstore")
                     }
                 },
                 right = {
-                    MalliAppTile("Messenger", Icons.Filled.Forum, MalliColors.BadgeMsgrBg, MalliColors.BadgeMsgrFg, fontBump) {
-                        onNavigate("messenger_bridge")
+                    MalliAppTile("Mensajes SMS", Icons.Filled.Sms, MalliColors.BadgeSmsBg, MalliColors.BadgeSmsFg, fontBump) {
+                        onNavigate("sms_bridge")
                     }
                 }
             )

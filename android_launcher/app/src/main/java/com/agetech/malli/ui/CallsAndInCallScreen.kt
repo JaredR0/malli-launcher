@@ -35,6 +35,8 @@ fun CallsAndInCallScreen(
     selectedRingtoneId: String,
     onSelectRingtone: (String) -> Unit,
     onPreviewRingtone: (String) -> Unit,
+    onImportDeviceContacts: () -> Unit,
+    onSaveOwnPhoneNumber: (String) -> Unit,
     onPlacePhoneCall: (phone: String, name: String, withSpeaker: Boolean) -> Unit,
     onPlaceWhatsAppVideo: (contact: FamilyContact) -> Unit,
     onSaveNewContact: (name: String, phone: String) -> Unit,
@@ -44,6 +46,7 @@ fun CallsAndInCallScreen(
 ) {
     var showDialpad by remember { mutableStateOf(false) }
     var showRingtonePicker by remember { mutableStateOf(false) }
+    var showEditOwnNumber by remember { mutableStateOf(false) }
     var dialNumber by remember { mutableStateOf("") }
 
     Column(
@@ -185,12 +188,47 @@ fun CallsAndInCallScreen(
             border = BorderStroke(1.dp, Color(0xFFB6C8DE)),
             modifier = Modifier.fillMaxWidth()
         ) {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(12.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "📱 Mi propio número",
+                        fontSize = (13f * fontBump).sp,
+                        fontWeight = FontWeight.SemiBold,
+                        color = MalliColors.InkMuted
+                    )
+                    Text(
+                        text = myOwnNumber.ifBlank { "No detectado por el chip (toca Anotar)" },
+                        fontSize = (17f * fontBump).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MalliColors.Navy
+                    )
+                }
+                OutlinedButton(
+                    onClick = { showEditOwnNumber = true },
+                    shape = RoundedCornerShape(10.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                ) {
+                    Text("✏️ Anotar", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                }
+            }
+        }
+
+        OutlinedButton(
+            onClick = onImportDeviceContacts,
+            shape = RoundedCornerShape(12.dp),
+            border = BorderStroke(1.5.dp, MalliColors.Teal),
+            modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)
+        ) {
             Text(
-                text = "📱 Mi propio número: $myOwnNumber",
-                fontSize = (16f * fontBump).sp,
+                "📒 Cargar mis contactos del teléfono",
+                fontSize = (15f * fontBump).sp,
                 fontWeight = FontWeight.Bold,
-                color = MalliColors.Navy,
-                modifier = Modifier.padding(12.dp)
+                color = MalliColors.Teal,
+                textAlign = TextAlign.Center
             )
         }
 
@@ -297,47 +335,110 @@ fun CallsAndInCallScreen(
             }
         }
 
-        // Contactos familiares con foto/medallón grande
-        contacts.forEach { c ->
+        // Contactos reales del teléfono y familiares
+        if (contacts.isEmpty()) {
             Card(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                 border = BorderStroke(1.5.dp, MalliColors.Border),
                 shape = RoundedCornerShape(16.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
-                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        Surface(color = MalliColors.Navy, shape = CircleShape, modifier = Modifier.size(62.dp)) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Text(c.name.firstOrNull()?.uppercase() ?: "F", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(
+                        "Aún no hay contactos cargados en MALLI",
+                        fontSize = (17f * fontBump).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MalliColors.Navy
+                    )
+                    Text(
+                        "Toca el botón verde 'Cargar mis contactos del teléfono' de arriba para traer tu agenda real, o usa el teclado numérico para marcar.",
+                        fontSize = (14f * fontBump).sp,
+                        color = MalliColors.InkMuted
+                    )
+                }
+            }
+        } else {
+            contacts.forEach { c ->
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    border = BorderStroke(1.5.dp, MalliColors.Border),
+                    shape = RoundedCornerShape(16.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Surface(color = MalliColors.Navy, shape = CircleShape, modifier = Modifier.size(62.dp)) {
+                                Box(contentAlignment = Alignment.Center) {
+                                    Text(c.name.firstOrNull()?.uppercase() ?: "F", color = Color.White, fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                                }
+                            }
+                            Column {
+                                Text(c.name, fontSize = (19f * fontBump).sp, fontWeight = FontWeight.Bold)
+                                Text("${c.role} · ${c.phone}", fontSize = (14f * fontBump).sp, color = MalliColors.InkMuted)
                             }
                         }
-                        Column {
-                            Text(c.name, fontSize = (19f * fontBump).sp, fontWeight = FontWeight.Bold)
-                            Text("${c.role} · ${c.phone}", fontSize = (14f * fontBump).sp, color = MalliColors.InkMuted)
-                        }
-                    }
-                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                        Button(
-                            onClick = { onPlacePhoneCall(c.phone, c.name, false) },
-                            colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 54.dp)
-                        ) {
-                            Text("📞 Llamar", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
-                        }
-                        Button(
-                            onClick = { onPlaceWhatsAppVideo(c) },
-                            colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 54.dp)
-                        ) {
-                            Text("📹 Video", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { onPlacePhoneCall(c.phone, c.name, false) },
+                                colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 54.dp)
+                            ) {
+                                Text("📞 Llamar", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
+                            }
+                            Button(
+                                onClick = { onPlaceWhatsAppVideo(c) },
+                                colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).heightIn(min = 54.dp)
+                            ) {
+                                Text("📹 Video", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
+                            }
                         }
                     }
                 }
             }
         }
+    }
+
+    if (showEditOwnNumber) {
+        var editedNumber by remember(myOwnNumber) { mutableStateOf(myOwnNumber) }
+        AlertDialog(
+            onDismissRequest = { showEditOwnNumber = false },
+            title = { Text("📱 Anotar mi propio número", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(
+                        "Algunos chips no muestran el número automáticamente. Anótalo una sola vez para tenerlo siempre a la vista:",
+                        fontSize = 14.sp,
+                        color = MalliColors.InkMuted
+                    )
+                    OutlinedTextField(
+                        value = editedNumber,
+                        onValueChange = { editedNumber = it },
+                        label = { Text("Tu número de teléfono") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onSaveOwnPhoneNumber(editedNumber.trim())
+                        showEditOwnNumber = false
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal)
+                ) {
+                    Text("Guardar", fontWeight = FontWeight.Bold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showEditOwnNumber = false }) {
+                    Text("Cancelar")
+                }
+            }
+        )
     }
 
     if (showRingtonePicker) {

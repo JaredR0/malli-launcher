@@ -60,6 +60,7 @@ fun FamilySettingsScreen(
     var fontXl by remember { mutableStateOf(repo.fontScaleXl) }
     var themeMode by remember { mutableStateOf(repo.themeMode) }
     var sosSim by remember { mutableStateOf(repo.sosSimulationMode) }
+    var wakeWordEnabled by remember { mutableStateOf(repo.wakeWordEnabled) }
     var voiceRate by remember { mutableFloatStateOf(repo.voiceRate) }
     var selectedRingtone by remember { mutableStateOf(repo.selectedRingtoneId) }
     var locatorEnabled by remember { mutableStateOf(repo.caregiverLocatorEnabled) }
@@ -143,7 +144,7 @@ fun FamilySettingsScreen(
                         onClick = {
                             repo.myOwnPhoneNumber = ownNumber.trim()
                             repo.homeAddressLabel = homeAddress.trim()
-                            repo.portalBaseUrl = portalUrl.trim().ifBlank { "http://127.0.0.1:8080" }
+                            repo.portalBaseUrl = portalUrl.trim().ifBlank { "https://jaredr0.github.io/malli-launcher/receta" }
                             onSettingsChanged()
                             onSpeak("Datos guardados.")
                         },
@@ -170,6 +171,14 @@ fun FamilySettingsScreen(
                         Switch(checked = fontXl, onCheckedChange = {
                             fontXl = it
                             repo.fontScaleXl = it
+                            onSettingsChanged()
+                        })
+                    }
+                    Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                        Text("👂 Responder al decir \"Malli\" en voz alta", modifier = Modifier.weight(1f), fontSize = 15.sp)
+                        Switch(checked = wakeWordEnabled, onCheckedChange = {
+                            wakeWordEnabled = it
+                            repo.wakeWordEnabled = it
                             onSettingsChanged()
                         })
                     }
@@ -433,7 +442,16 @@ fun FamilySettingsScreen(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Text(if (overlayOk) "✅ Llamadas grandes sobre YouTube activas" else "📺 Llamadas grandes encima de YouTube", fontWeight = FontWeight.Bold, color = if (overlayOk) MalliColors.Teal else MalliColors.Navy)
+                        Text(if (overlayOk) "✅ Botón 'Volver a MALLI' activo sobre WhatsApp/YouTube" else "🪟 Activar botón 'Volver a MALLI' sobre WhatsApp/YouTube", fontWeight = FontWeight.Bold, color = if (overlayOk) MalliColors.Teal else MalliColors.Navy)
+                    }
+                    if (isXiaomiDevice()) {
+                        OutlinedButton(
+                            onClick = { openXiaomiBackgroundPopupPermission(context) },
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
+                        ) {
+                            Text("📱 Xiaomi/Redmi: Permitir ventanas en segundo plano", fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                        }
                     }
                     OutlinedButton(
                         onClick = {
@@ -444,7 +462,7 @@ fun FamilySettingsScreen(
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().heightIn(min = 48.dp)
                     ) {
-                        Text(if (accOk) "✅ YouTube pantalla completa por voz activo" else "⛶ Agrandar YouTube por voz y cuidar Historias", fontWeight = FontWeight.Bold, color = if (accOk) MalliColors.Teal else MalliColors.Navy)
+                        Text(if (accOk) "✅ YouTube pantalla completa y saltar anuncios activo" else "⛶ Agrandar YouTube por voz y saltar anuncios", fontWeight = FontWeight.Bold, color = if (accOk) MalliColors.Teal else MalliColors.Navy)
                     }
                     OutlinedButton(
                         onClick = {

@@ -44,6 +44,9 @@ class CoreLogicTest {
         assertFalse(SafeWebScanner.inspectUrl("http://198.51.100.12/login").allowed)
         assertFalse(SafeWebScanner.inspectUrl("javascript:alert(1)").allowed)
         assertTrue(SafeWebScanner.inspectUrl("https://www.google.com/search?q=receta+sopa").allowed)
+        assertTrue(SafeWebScanner.isAdRequest("https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js"))
+        assertTrue(SafeWebScanner.isAdRequest("https://googleads.g.doubleclick.net/pagead/ads"))
+        assertFalse(SafeWebScanner.isAdRequest("https://www.google.com/search?q=clima"))
     }
 
     @Test
@@ -94,6 +97,9 @@ class CoreLogicTest {
         assertTrue(qr.modules[0][6])
         assertTrue(qr.modules[6][0])
         assertTrue(qr.modules[3][3])
+
+        val recetaQr = QrCodeEncoder.encode("https://jaredr0.github.io/malli-launcher/receta/?d=Dr+Perez&s=O%2B&m=Med+08%3A00")
+        assertTrue(recetaQr.size >= 29)
     }
 
     @Test

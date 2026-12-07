@@ -1,25 +1,30 @@
 package com.agetech.malli.data
 
+import android.Manifest
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
+import android.content.pm.PackageManager
+import android.os.Build
+import android.provider.ContactsContract
+import android.telephony.SubscriptionManager
+import android.telephony.TelephonyManager
+import androidx.core.content.ContextCompat
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
 import org.json.JSONArray
 import org.json.JSONObject
 import java.security.SecureRandom
-import java.time.Instant
 
 /**
  * Repositorio local cifrado (AES-256-GCM respaldado por Android Keystore).
- * Almacena con seguridad:
- * - Estado de configuración inicial (Familiar vs Bienvenida única del adulto mayor)
- * - Capa Nivel 1: Recetas clínicas firmadas (solo lectura para futuros módulos IA)
- * - Bóveda de Contraseñas protegida con el número de 4 cifras del adulto mayor (+ recuperación familiar)
- * - Contactos familiares, Calendario, Mi propio número y Preferencias de accesibilidad
+ * Sin datos ficticios de demostración: trabaja 100% con los contactos, número SIM,
+ * recetas, contraseñas y calendario reales del teléfono del usuario.
  */
 class EncryptedVaultRepository(context: Context) {
 
-    private val prefs: SharedPreferences = createEncryptedPrefs(context)
+    private val appContext = context.applicationContext
+    private val prefs: SharedPreferences = createEncryptedPrefs(appContext)
 
     private fun createEncryptedPrefs(context: Context): SharedPreferences {
         return try {
@@ -34,7 +39,6 @@ class EncryptedVaultRepository(context: Context) {
                 EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM
             )
         } catch (_: Exception) {
-            // Respaldo seguro en dispositivos gama baja con keystore defectuoso de fábrica
             context.getSharedPreferences("malli_fallback_store_v1", Context.MODE_PRIVATE)
         }
     }
@@ -49,11 +53,20 @@ class EncryptedVaultRepository(context: Context) {
         set(v) = prefs.edit().putBoolean("senior_onboarding_done", v).apply()
 
     var myOwnPhoneNumber: String
-        get() = prefs.getString("own_phone", "Configurar en Ajustes de Familia") ?: ""
-        set(v) = prefs.edit().putString("own_phone", v).apply()
+        get() {
+            val saved = prefs.getString("own_phone", "")?.trim().orEmpty()
+            if (saved.isNotBlank() && !saved.startsWith("Configurar")) return saved
+            val fromSim = readSimPhoneNumber(appContext)
+            if (!fromSim.isNullOrBlank()) {
+                prefs.edit().putString("own_phone", fromSim).apply()
+                return fromSim
+            }
+            return ""
+        }
+        set(v) = prefs.edit().putString("own_phone", v.trim()).apply()
 
     var homeAddressLabel: String
-        get() = prefs.getString("home_address", "Mi Casa (configurar dirección en Ajustes de Familia)") ?: ""
+        get() = prefs.getString("home_address", "") ?: ""
         set(v) = prefs.edit().putString("home_address", v).apply()
 
     var familyPin: String
@@ -80,8 +93,13 @@ class EncryptedVaultRepository(context: Context) {
         get() = prefs.getString("selected_ringtone_id", "classic_bell") ?: "classic_bell"
         set(v) = prefs.edit().putString("selected_ringtone_id", v).apply()
 
+    var wakeWordEnabled: Boolean
+        get() = prefs.getBoolean("wake_word_enabled", true)
+        set(v) = prefs.edit().putBoolean("wake_word_enabled", v).apply()
+
     var portalBaseUrl: String
-        get() = prefs.getString("portal_base_url", "http://127.0.0.1:8080") ?: "http://127.0.0.1:8080"
+        get() = prefs.getString("portal_base_url", "https://jaredr0.github.io/malli-launcher/receta")
+            ?: "https://jaredr0.github.io/malli-launcher/receta"
         set(v) = prefs.edit().putString("portal_base_url", v).apply()
 
     // ---- Protección Familiar contra Extravío (Buscar MALLI sin internet vía SMS + GPS) ----
@@ -103,41 +121,13 @@ class EncryptedVaultRepository(context: Context) {
         }
         set(v) = prefs.edit().putString("caregiver_locator_code", v).apply()
 
-    // ---- Capa Nivel 1: Recetas Médicas Validadas ----
+    // ---- Capa Nivel 1: Recetas Médicas Validadas (sin recetas falsas de ejemplo) ----
     fun getClinicalRecords(): List<ClinicalRecord> {
-        val raw = prefs.getString("clinical_records_v2", null)
-        if (raw.isNullOrBlank()) {
-            val sample = ClinicalRecord.sealed(
-                ClinicalRecord(
-                    validatedBy = DoctorValidation(
-                        doctorName = "Dra. María López",
-                        licenseId = "MED-12345",
-                        timestamp = Instant.now().toString()
-                    ),
-                    medicalProfile = MedicalProfile(
-                        bloodType = "O+",
-                        conditions = listOf("Hipertensión arterial"),
-                        allergies = listOf("Penicilina"),
-                        dietRules = listOf("Bajo en sodio", "Sin azúcares añadidos")
-                    ),
-                    medications = listOf(
-                        MedicationItem(
-                            medId = "med_01",
-                            name = "Losartán",
-                            dose = "50 mg",
-                            schedule24h = listOf("08:00", "20:00"),
-                            instructions = "Tomar después de comer",
-                            critical = true
-                        )
-                    )
-                )
-            )
-            saveClinicalRecords(listOf(sample))
-            return listOf(sample)
-        }
+        val raw = prefs.getString("clinical_records_v2", null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).map { ClinicalRecord.fromJsonObject(arr.getJSONObject(it)) }
+                .filterNot { it.validatedBy.licenseId == "MED-12345" && it.validatedBy.doctorName == "Dra. María López" }
         } catch (_: Exception) {
             emptyList()
         }
@@ -157,18 +147,9 @@ class EncryptedVaultRepository(context: Context) {
         prefs.edit().putString("clinical_records_v2", arr.toString()).apply()
     }
 
-    // ---- Contactos Familiares ----
+    // ---- Contactos Reales del Teléfono (cero contactos inventados) ----
     fun getContacts(): List<FamilyContact> {
-        val raw = prefs.getString("family_contacts_v1", null)
-        if (raw.isNullOrBlank()) {
-            val defaults = listOf(
-                FamilyContact("c1", "Hija María", "Contacto principal", "5550101"),
-                FamilyContact("c2", "Hijo Carlos", "Familia", "5550102"),
-                FamilyContact("c3", "Dra. María López", "Médico de cabecera", "5550103")
-            )
-            saveContacts(defaults)
-            return defaults
-        }
+        val raw = prefs.getString("family_contacts_v1", null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).map {
@@ -180,6 +161,9 @@ class EncryptedVaultRepository(context: Context) {
                     phone = o.optString("phone"),
                     photoUri = o.optString("photoUri").takeIf { s -> s.isNotBlank() }
                 )
+            }.filterNot {
+                // Limpiar posibles contactos de ejemplo heredados de versión 1.0.0
+                it.phone in setOf("5550101", "5550102", "5550103")
             }
         } catch (_: Exception) {
             emptyList()
@@ -202,7 +186,88 @@ class EncryptedVaultRepository(context: Context) {
         prefs.edit().putString("family_contacts_v1", arr.toString()).apply()
     }
 
-    // ---- Bóveda de Contraseñas (Número secreto del adulto mayor + Recuperación familiar) ----
+    /** Importa contactos reales del teléfono (favoritos primero) cuando existe permiso READ_CONTACTS. */
+    fun syncRealDeviceContacts(context: Context): List<FamilyContact> {
+        val granted = ContextCompat.checkSelfPermission(
+            context,
+            Manifest.permission.READ_CONTACTS
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!granted) return getContacts()
+
+        val imported = mutableListOf<FamilyContact>()
+        val seenPhones = HashSet<String>()
+        try {
+            val projection = arrayOf(
+                ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+                ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+                ContactsContract.CommonDataKinds.Phone.NUMBER,
+                ContactsContract.CommonDataKinds.Phone.STARRED
+            )
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                projection,
+                null,
+                null,
+                "${ContactsContract.CommonDataKinds.Phone.STARRED} DESC, ${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
+            )?.use { cursor ->
+                val idCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+                val nameCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                val starCol = cursor.getColumnIndex(ContactsContract.CommonDataKinds.Phone.STARRED)
+                while (cursor.moveToNext() && imported.size < 40) {
+                    val name = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
+                    val rawNum = if (numCol >= 0) cursor.getString(numCol)?.trim().orEmpty() else ""
+                    val cleanKey = rawNum.replace(Regex("[^0-9+]"), "")
+                    if (name.isBlank() || cleanKey.length < 7 || !seenPhones.add(cleanKey)) continue
+                    val starred = if (starCol >= 0) cursor.getInt(starCol) == 1 else false
+                    val cid = if (idCol >= 0) cursor.getString(idCol) ?: cleanKey else cleanKey
+                    imported.add(
+                        FamilyContact(
+                            id = "dev_$cid",
+                            name = name,
+                            role = if (starred) "Favorito" else "Contacto",
+                            phone = rawNum
+                        )
+                    )
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        if (imported.isNotEmpty()) {
+            val existingManual = getContacts().filter { !it.id.startsWith("dev_") }
+            val merged = (existingManual + imported).distinctBy { it.phone.replace(Regex("[^0-9]"), "").takeLast(8) }
+            saveContacts(merged)
+            return merged
+        }
+        return getContacts()
+    }
+
+    @SuppressLint("MissingPermission", "HardwareIds")
+    fun readSimPhoneNumber(context: Context): String? {
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_NUMBERS) == PackageManager.PERMISSION_GRANTED ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.READ_PHONE_STATE) == PackageManager.PERMISSION_GRANTED
+        if (!hasPerm) return null
+
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val sm = context.getSystemService(SubscriptionManager::class.java)
+                val list = sm?.activeSubscriptionInfoList.orEmpty()
+                for (info in list) {
+                    val num = sm?.getPhoneNumber(info.subscriptionId)?.trim()
+                    if (!num.isNullOrBlank()) return num
+                }
+            }
+            val tm = context.getSystemService(Context.TELEPHONY_SERVICE) as? TelephonyManager
+            @Suppress("DEPRECATION")
+            val line1 = tm?.line1Number?.trim()
+            if (!line1.isNullOrBlank()) return line1
+        } catch (_: Exception) {
+        }
+        return null
+    }
+
+    // ---- Bóveda de Contraseñas ----
     fun hasSeniorVaultPin(): Boolean = !prefs.getString("senior_vault_pin_hash", null).isNullOrBlank()
 
     fun setSeniorVaultPin(pin: String) {
@@ -220,7 +285,6 @@ class EncryptedVaultRepository(context: Context) {
         return ClinicalRecord.sha256Hex("$salt:$pin:malli-senior-vault") == stored
     }
 
-    /** Recuperación familiar sin perder las contraseñas ya cifradas en EncryptedSharedPreferences. */
     fun resetSeniorVaultPinWithFamilyPin(providedFamilyPin: String, newSeniorPin: String): Boolean {
         if (providedFamilyPin != familyPin) return false
         setSeniorVaultPin(newSeniorPin)
@@ -262,17 +326,9 @@ class EncryptedVaultRepository(context: Context) {
         prefs.edit().putString("vault_passwords_v1", arr.toString()).apply()
     }
 
-    // ---- Calendario ----
+    // ---- Calendario (sin eventos ficticios prellenados) ----
     fun getCalendarEvents(): List<CalendarEventItem> {
-        val raw = prefs.getString("calendar_events_v1", null)
-        if (raw.isNullOrBlank()) {
-            val defaults = listOf(
-                CalendarEventItem("ev1", "Mañana", "09:00", "Control médico con Dra. María López", true),
-                CalendarEventItem("ev2", "Esta semana", "16:00", "Visita de la familia", false)
-            )
-            saveCalendarEvents(defaults)
-            return defaults
-        }
+        val raw = prefs.getString("calendar_events_v1", null) ?: return emptyList()
         return try {
             val arr = JSONArray(raw)
             (0 until arr.length()).map {
@@ -284,7 +340,7 @@ class EncryptedVaultRepository(context: Context) {
                     title = o.optString("title"),
                     isDoctor = o.optBoolean("isDoctor", false)
                 )
-            }
+            }.filterNot { it.id in setOf("ev1", "ev2") && it.title.contains("Dra. María López") }
         } catch (_: Exception) {
             emptyList()
         }
@@ -312,7 +368,7 @@ class EncryptedVaultRepository(context: Context) {
         prefs.edit().putString("calendar_events_v1", arr.toString()).apply()
     }
 
-    // ---- Llamadas perdidas y Hábitos ----
+    // ---- Alarmas personales y Llamadas perdidas ----
     fun getPersonalAlarms(): List<PersonalAlarmItem> {
         val raw = prefs.getString("personal_alarms_v1", null) ?: return emptyList()
         return try {

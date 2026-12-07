@@ -63,6 +63,8 @@ class MalliGuardianAccessibilityService : AccessibilityService() {
         "publicar historia"
     )
 
+    private var lastYouTubeSkipClickMs: Long = 0L
+
     override fun onServiceConnected() {
         super.onServiceConnected()
         instance = this
@@ -73,6 +75,15 @@ class MalliGuardianAccessibilityService : AccessibilityService() {
         currentForegroundPackage = pkg
 
         val now = System.currentTimeMillis()
+
+        // 1. Auto-saltar anuncios en YouTube apenas aparezca el botón "Saltar anuncio" / "Skip"
+        if (pkg == "com.google.android.youtube" && now - lastYouTubeSkipClickMs > 1800L) {
+            if (tryClickYouTubeSkipAd()) {
+                lastYouTubeSkipClickMs = now
+                return
+            }
+        }
+
         if (now < suppressStoryPromptUntilMs) return
 
         val textJoined = buildString {
@@ -92,6 +103,38 @@ class MalliGuardianAccessibilityService : AccessibilityService() {
                 putExtra(MalliOverlayService.EXTRA_APP_NAME, appFriendly)
             }
             startService(overlayIntent)
+        }
+    }
+
+    private fun tryClickYouTubeSkipAd(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        return try {
+            val skipIds = listOf(
+                "com.google.android.youtube:id/skip_ad_button",
+                "com.google.android.youtube:id/skip_ad_button_container",
+                "com.google.android.youtube:id/modern_skip_ad_text"
+            )
+            for (viewId in skipIds) {
+                val nodes = root.findAccessibilityNodeInfosByViewId(viewId)
+                val target = nodes?.firstOrNull { it.isVisibleToUser }
+                if (target != null) {
+                    val clickable = if (target.isClickable) target else target.parent
+                    if (clickable != null && clickable.isClickable) {
+                        clickable.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                        return true
+                    }
+                }
+            }
+            val phrases = listOf("saltar anuncio", "omitir anuncio", "saltar", "skip ad", "skip ads")
+            val byText = findClickableByDescription(root, phrases)
+            if (byText != null && byText.isVisibleToUser) {
+                byText.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+                true
+            } else {
+                false
+            }
+        } catch (_: Exception) {
+            false
         }
     }
 

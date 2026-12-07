@@ -110,11 +110,12 @@ jobs:
       - name: Descargar código fuente
         uses: actions/checkout@v4
 
-      - name: Preparar página de descarga con ambos Códigos QR
+      - name: Preparar página de descarga con ambos Códigos QR y visor de receta
         run: |
-          mkdir -p _site
+          mkdir -p _site/receta
           sed "s|__GITHUB_REPO__|${{ github.repository }}|g" descarga_qr/index.html > _site/index.html
           cp launcher_html/qr_generator.js _site/qr_generator.js
+          cp descarga_qr/receta/index.html _site/receta/index.html
 
       - name: Configurar GitHub Pages
         uses: actions/configure-pages@v5
