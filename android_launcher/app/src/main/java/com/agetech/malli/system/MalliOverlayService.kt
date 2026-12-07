@@ -108,29 +108,25 @@ class MalliOverlayService : Service() {
         TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value.toFloat(), resources.displayMetrics).toInt()
 
     /**
-     * Isla superior ultra-compacta e integrada en la barra de estado (estilo Dynamic Island),
-     * sin burbujas flotantes estorbosas sobre el video o los chats.
+     * Barra superior difuminada de ancho completo colocada exactamente DEBAJO de la cámara /
+     * barra de estado en cualquier teléfono (fuera de la zona de gestos del sistema),
+     * mostrando en grande únicamente "← VOLVER" para que siempre responda al primer toque.
      */
-    private fun showFloatingHomePill(isYouTube: Boolean) {
+    private fun showFloatingHomePill(@Suppress("UNUSED_PARAMETER") isYouTube: Boolean) {
         removePill()
-        val island = LinearLayout(this).apply {
+        val diffuserBar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(12), dp(4), dp(12), dp(4))
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#E60F172A"))
-                cornerRadius = dp(20).toFloat()
-            }
-            elevation = dp(4).toFloat()
-        }
-
-        val btnHome = TextView(this).apply {
-            text = "🏠 Volver a MALLI"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-            typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
-            setPadding(dp(4), dp(3), dp(4), dp(3))
+            setPadding(dp(16), dp(8), dp(16), dp(10))
+            minimumHeight = dp(44)
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                intArrayOf(
+                    Color.parseColor("#EB1B365D"),
+                    Color.parseColor("#CC1B365D"),
+                    Color.parseColor("#881B365D")
+                )
+            )
             setOnClickListener {
                 val homeIntent = Intent(this@MalliOverlayService, MainLauncherActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -139,67 +135,34 @@ class MalliOverlayService : Service() {
                 removePill()
             }
         }
-        island.addView(btnHome)
 
-        if (isYouTube) {
-            val divider = View(this).apply {
-                setBackgroundColor(Color.parseColor("#4DFFFFFF"))
-                layoutParams = LinearLayout.LayoutParams(dp(1), dp(14)).apply {
-                    marginStart = dp(8)
-                    marginEnd = dp(8)
-                }
-            }
-            island.addView(divider)
-
-            val btnFull = TextView(this).apply {
-                text = "⛶ Agrandar"
-                setTextColor(Color.parseColor("#7DD3FC"))
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12.5f)
-                typeface = Typeface.DEFAULT_BOLD
-                gravity = Gravity.CENTER
-                setPadding(dp(4), dp(3), dp(4), dp(3))
-                setOnClickListener {
-                    val ok = MalliGuardianAccessibilityService.toggleYouTubeFullscreen(expand = true)
-                    if (!ok) {
-                        Toast.makeText(
-                            this@MalliOverlayService,
-                            "Activa Accesibilidad → MALLI una sola vez para agrandar YouTube y saltar anuncios.",
-                            Toast.LENGTH_LONG
-                        ).show()
-                        try {
-                            startActivity(
-                                Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
-                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                            )
-                        } catch (_: Exception) {
-                        }
-                    }
-                }
-            }
-            island.addView(btnFull)
+        val labelVolver = TextView(this).apply {
+            text = "⬅️  VOLVER"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            letterSpacing = 0.06f
         }
+        diffuserBar.addView(labelVolver)
 
+        // Sin FLAG_LAYOUT_IN_SCREEN ni FLAG_LAYOUT_NO_LIMITS: Android coloca la barra
+        // exactamente debajo de la cámara/barra de estado en cualquier marca de teléfono.
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.WRAP_CONTENT,
+            WindowManager.LayoutParams.MATCH_PARENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or
-                WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.TOP or Gravity.START
             x = 0
-            y = dp(4)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
-                layoutInDisplayCutoutMode =
-                    WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES
-            }
+            y = 0
         }
 
         try {
-            windowManager?.addView(island, params)
-            pillView = island
+            windowManager?.addView(diffuserBar, params)
+            pillView = diffuserBar
         } catch (_: Exception) {
         }
     }
