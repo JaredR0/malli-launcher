@@ -1,0 +1,51 @@
+name: Publicar Página QR y Visor de Recetas (GitHub Pages)
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'descarga_qr/**'
+      - 'launcher_html/qr_generator.js'
+      - '.github/workflows/deploy-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Descargar código fuente
+        uses: actions/checkout@v4
+
+      - name: Preparar página QR y visor de receta
+        run: |
+          mkdir -p _site/receta
+          sed "s|__GITHUB_REPO__|${{ github.repository }}|g" descarga_qr/index.html > _site/index.html
+          cp launcher_html/qr_generator.js _site/qr_generator.js
+          cp descarga_qr/receta/index.html _site/receta/index.html
+
+      - name: Configurar GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Subir artefacto web de GitHub Pages
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+      - name: Esperar indexación del artefacto
+        run: sleep 6
+
+      - name: Desplegar GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
