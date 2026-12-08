@@ -178,10 +178,9 @@ class MalliOverlayService : Service() {
     }
 
     /**
-     * Botón fijo "⬅️ VOLVER" colocado debajo de la cámara SOLO en el centro (ancho compacto),
-     * dejando 100% libres los botones de la izquierda (Atrás) y de la derecha (Llamada 📞,
-     * Videollamada 📹, Buscar 🔍 y Menú ⋮) en WhatsApp, Messenger y Google.
-     * Además permite deslizarlo suavemente si alguna app tuviera un botón justo en el centro.
+     * Pestaña fija "⬅️ Volver" pegada limpiamente al borde IZQUIERDO justo DEBAJO de la barra
+     * superior de las aplicaciones (y = 72 dp), sin tapar jamás los botones de arriba (Atrás,
+     * Llamada, Videollamada, Menú) y con apariencia integrada al borde en vez de burbuja flotante.
      */
     private fun showFloatingHomePill(isYouTube: Boolean) {
         removePill()
@@ -193,37 +192,37 @@ class MalliOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            gravity = Gravity.TOP or Gravity.START
             x = 0
-            y = dp(2)
+            y = dp(72)
         }
 
+        val r = dp(18).toFloat()
         val pillContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(18), dp(7), dp(18), dp(7))
-            minimumHeight = dp(38)
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(10), dp(8), dp(14), dp(8))
+            minimumHeight = dp(40)
             background = GradientDrawable().apply {
                 setColor(Color.parseColor("#E61B365D"))
-                cornerRadius = dp(20).toFloat()
-                setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+                // Plano al borde izquierdo, redondeado solo a la derecha (pestaña integrada al borde)
+                cornerRadii = floatArrayOf(0f, 0f, r, r, r, r, 0f, 0f)
+                setStroke(dp(1), Color.parseColor("#55FFFFFF"))
             }
             elevation = dp(4).toFloat()
         }
 
         val labelVolver = TextView(this).apply {
-            text = "⬅️ VOLVER"
+            text = "⬅️ Volver"
             setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 14.5f)
             typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            letterSpacing = 0.04f
+            gravity = Gravity.CENTER_VERTICAL
         }
         pillContainer.addView(labelVolver)
 
         var downRawX = 0f
         var downRawY = 0f
-        var startX = 0
         var startY = 0
         var dragged = false
         val touchSlop = dp(10)
@@ -233,7 +232,6 @@ class MalliOverlayService : Service() {
                 MotionEvent.ACTION_DOWN -> {
                     downRawX = event.rawX
                     downRawY = event.rawY
-                    startX = params.x
                     startY = params.y
                     dragged = false
                     true
@@ -241,10 +239,10 @@ class MalliOverlayService : Service() {
                 MotionEvent.ACTION_MOVE -> {
                     val dx = (event.rawX - downRawX).toInt()
                     val dy = (event.rawY - downRawY).toInt()
-                    if (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop) {
+                    if (kotlin.math.abs(dy) > touchSlop || kotlin.math.abs(dx) > touchSlop) {
                         dragged = true
-                        params.x = startX + dx
-                        params.y = (startY + dy).coerceAtLeast(0)
+                        // Desliza verticalmente sobre el borde izquierdo sin despegarse del borde
+                        params.y = (startY + dy).coerceAtLeast(dp(64))
                         try {
                             windowManager?.updateViewLayout(pillContainer, params)
                         } catch (_: Exception) {
