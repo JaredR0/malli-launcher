@@ -27,5 +27,10 @@ class BuscarMalliProtocolTest {
         assertTrue(mapUrl.contains("marker=14.634915%2C-90.506882"))
 
         assertNull(BuscarMalliProtocol.parseLocationReply("Mensaje normal sin coordenadas"))
+
+        val cipher = FreeCloudLocatorClient.encryptForCode("842915", reply)
+        assertTrue(cipher.startsWith("ENC1:"))
+        assertEquals(reply, FreeCloudLocatorClient.decryptForCode("842915", cipher))
+        assertNull(FreeCloudLocatorClient.decryptForCode("000000", cipher))
     }
 }

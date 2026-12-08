@@ -30,6 +30,7 @@ import com.agetech.malli.data.FamilyContact
 import com.agetech.malli.data.PilotTelemetryExporter
 import com.agetech.malli.security.DnsShieldVpnService
 import com.agetech.malli.security.MalliGuardianAccessibilityService
+import com.agetech.malli.system.FreeCloudLocatorSync
 import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.ui.theme.MalliColors
 import com.agetech.malli.ui.theme.MalliSubScreenHeader
@@ -414,6 +415,34 @@ fun FamilySettingsScreen(
                                 color = MalliColors.InkMuted
                             )
                         }
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            FreeCloudLocatorSync.syncIfEnabled(context, forceNow = true) {
+                                onSettingsChanged()
+                            }
+                            onSpeak("Actualizando ubicación cifrada por Wi-Fi.")
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("📡 Enviar ubicación ahora (Gratis Wi-Fi / sin saldo)", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MalliColors.Teal)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val fmd = Intent("com.google.android.gms.settings.ADM_SETTINGS").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            try {
+                                context.startActivity(fmd)
+                            } catch (_: Exception) {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_SECURITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                                } catch (_: Exception) {}
+                            }
+                        },
+                        shape = RoundedCornerShape(10.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("🔵 Activar Red Sin Internet Bluetooth (Encontrar mi dispositivo)", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
                     }
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                         val bgLocOk = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_BACKGROUND_LOCATION) == PackageManager.PERMISSION_GRANTED

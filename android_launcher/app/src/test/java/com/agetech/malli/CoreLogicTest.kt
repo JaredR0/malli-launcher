@@ -9,6 +9,7 @@ import com.agetech.malli.security.MalliGuardianAccessibilityService
 import com.agetech.malli.security.PhishingAnalyzer
 import com.agetech.malli.security.SafeWebScanner
 import com.agetech.malli.system.CaregiverLocationResponder
+import com.agetech.malli.system.FreeCloudLocatorSync
 import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.system.MalliWakeWordController
 import com.agetech.malli.system.PhoneLiftDetector
@@ -207,5 +208,10 @@ class CoreLogicTest {
         assertTrue(YouTubeAdBlocker.isYouTubeAdRequest("https://googleads.g.doubleclick.net/pagead/ads"))
         assertFalse(YouTubeAdBlocker.isYouTubeAdRequest("https://rr1---sn-abc.googlevideo.com/videoplayback?id=1"))
         assertFalse(YouTubeAdBlocker.isYouTubeAdRequest("https://i.ytimg.com/vi/abc/hqdefault.jpg"))
+
+        val enc = FreeCloudLocatorSync.encryptForCode("842915", "MALLI_POS 842915 14.634915,-90.506882 12m 78% 14:25")
+        assertTrue(enc.startsWith("ENC1:"))
+        assertEquals("MALLI_POS 842915 14.634915,-90.506882 12m 78% 14:25", FreeCloudLocatorSync.decryptForCode("842915", enc))
+        assertEquals(null, FreeCloudLocatorSync.decryptForCode("999999", enc))
     }
 }

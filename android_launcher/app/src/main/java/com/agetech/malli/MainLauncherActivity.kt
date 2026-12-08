@@ -43,6 +43,7 @@ import com.agetech.malli.data.PersonalAlarmItem
 import com.agetech.malli.data.PilotTelemetryExporter
 import com.agetech.malli.security.DnsShieldVpnService
 import com.agetech.malli.security.MalliGuardianAccessibilityService
+import com.agetech.malli.system.FreeCloudLocatorSync
 import com.agetech.malli.system.MalliInCallService
 import com.agetech.malli.system.MalliOverlayService
 import com.agetech.malli.system.MalliRingtonePlayer
@@ -270,6 +271,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         loadStateFromVault()
         refreshSystemSnapshot()
         syncWakeWordState()
+        FreeCloudLocatorSync.syncIfEnabled(this, forceNow = false)
     }
 
     override fun onPause() {
@@ -865,11 +867,16 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         var dateLabel by remember { mutableStateOf(formatShortDate()) }
 
         LaunchedEffect(Unit) {
+            var tick = 0
             while (true) {
                 clockText = formatClockNow()
                 dayPeriod = formatDayPeriod()
                 dateLabel = formatShortDate()
                 networkUiState.value = NetworkHealthMonitor.evaluate(this@MainLauncherActivity)
+                if (tick % 3 == 0) {
+                    FreeCloudLocatorSync.syncIfEnabled(this@MainLauncherActivity, forceNow = false)
+                }
+                tick++
                 delay(15_000L)
             }
         }

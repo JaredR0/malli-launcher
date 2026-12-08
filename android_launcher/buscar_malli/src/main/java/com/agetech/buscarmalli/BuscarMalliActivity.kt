@@ -33,6 +33,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,14 +41,15 @@ import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import java.util.Locale
+import java.util.concurrent.Executors
 
 /**
  * App compañera "Buscar MALLI" (para el teléfono del Hijo / Familiar).
- * Permite localizar el teléfono con MALLI 1.0 AUNQUE el adulto mayor NO tenga datos móviles ni Wi-Fi,
- * usando GPS por satélite + señal telefónica SMS tradicional.
- *
- * Incluye confirmación real de envío de la red celular (sentIntent), soporte Dual-SIM y lectura
- * automática de la bandeja de entrada SMS (READ_SMS) como respaldo en teléfonos Xiaomi/Samsung.
+ * 3 canales gratuitos / sin datos para localizar al adulto mayor:
+ * 1. GRATIS por Wi-Fi / Internet (0 saldo SMS, cifrado AES-256-GCM con el código secreto de 6 dígitos).
+ * 2. GRATIS SIN INTERNET ni saldo en el teléfono del padre: acceso directo a la Red Bluetooth comunitaria
+ *    de Android (Google Encontrar mi dispositivo, que usa otros Android cercanos en la calle).
+ * 3. Respaldo SMS celular tradicional (cuando sí hay saldo/plan SMS en zonas sin Wi-Fi).
  */
 class BuscarMalliActivity : ComponentActivity() {
 
@@ -56,6 +58,7 @@ class BuscarMalliActivity : ComponentActivity() {
     }
 
     private lateinit var store: BuscarMalliStore
+    private val cloudExecutor = Executors.newSingleThreadExecutor()
     private val waitingForReply = mutableStateOf(false)
     private var lastRequestSentMs: Long = 0L
 
@@ -65,9 +68,9 @@ class BuscarMalliActivity : ComponentActivity() {
         val sendOk = results[Manifest.permission.SEND_SMS] == true ||
             ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
         if (sendOk) {
-            BuscarMalliStore.publishStatus("✅ Permisos SMS activos. Ya puedes tocar 'Localizar ahora'.")
+            BuscarMalliStore.publishStatus("✅ Permisos SMS activos.")
         } else {
-            BuscarMalliStore.publishStatus("⚠️ Debes aceptar los permisos de SMS para poder enviar y leer la ubicación.")
+            BuscarMalliStore.publishStatus("Puedes usar 'Localizar gratis por Wi-Fi' o 'Red Bluetooth de Google' sin permisos SMS.")
         }
     }
 
@@ -75,19 +78,19 @@ class BuscarMalliActivity : ComponentActivity() {
         override fun onReceive(context: Context?, intent: Intent?) {
             val detail = when (resultCode) {
                 Activity.RESULT_OK -> {
-                    "📡 SMS enviado por la red celular. Esperando respuesta GPS del teléfono de ${store.parentName} (10 a 30 s)..."
+                    "📡 SMS enviado por la red celular. Esperando respuesta GPS de ${store.parentName} (10 a 30 s)..."
                 }
                 SmsManager.RESULT_ERROR_NO_SERVICE -> {
                     waitingForReply.value = false
-                    "❌ Sin señal celular para enviar el SMS. Verifica tu señal e intenta de nuevo."
+                    "❌ Sin señal celular para enviar SMS. Usa el botón verde gratis por Wi-Fi o la Red Bluetooth de Google."
                 }
                 SmsManager.RESULT_ERROR_RADIO_OFF -> {
                     waitingForReply.value = false
-                    "❌ El teléfono está en modo avión. Desactívalo para enviar el SMS."
+                    "❌ Modo avión activado."
                 }
                 else -> {
                     waitingForReply.value = false
-                    "❌ La operadora no envió el SMS (código $resultCode). Revisa que tengas saldo/paquete de SMS o prueba 'Enviar por app de Mensajes'."
+                    "❌ Sin saldo SMS o envío bloqueado (código $resultCode). Usa el botón verde gratis por Wi-Fi (sin saldo) o la Red Bluetooth de Google."
                 }
             }
             BuscarMalliStore.publishStatus(detail)
@@ -121,6 +124,90 @@ class BuscarMalliActivity : ComponentActivity() {
         } catch (_: Exception) {
         }
         super.onDestroy()
+    }
+
+    /** Canal 1: 100% GRATIS por Wi-Fi / Internet (0 saldo SMS, solo requiere el código de 6 dígitos). */
+    private fun locateFreeViaCloud(code: String) {
+        val cleanCode = code.trim().uppercase(Locale.US)
+        if (cleanCode.length < 4) {
+            BuscarMalliStore.publishStatus("⚠️ Escribe primero el código secreto de 6 dígitos que aparece en MALLI → M (2 s) → 1234 → Buscar MALLI.")
+            return
+        }
+        waitingForReply.value = true
+        BuscarMalliStore.publishStatus("🌐 Buscando ubicación gratis y cifrada (sin saldo SMS)...")
+
+        cloudExecutor.execute {
+            val pingOk = FreeCloudLocatorClient.sendFreePing(cleanCode)
+            if (!pingOk) {
+                runOnUiThread {
+                    waitingForReply.value = false
+                    BuscarMalliStore.publishStatus("⚠️ Este teléfono no tiene Wi-Fi ni internet en este momento para consultar gratis.")
+                }
+                return@execute
+            }
+
+            var shownInitial = false
+            val requestStartSec = System.currentTimeMillis() / 1000L
+            for (attempt in 0..4) {
+                if (attempt > 0) {
+                    try { Thread.sleep(3500L) } catch (_: Exception) { break }
+                }
+                val res = FreeCloudLocatorClient.fetchLatestLocation(cleanCode)
+                if (res.networkError) continue
+                if (res.fix != null) {
+                    val isFresh = res.serverTimestampSec >= requestStartSec - 25L
+                    runOnUiThread {
+                        store.recordLocationFix(res.fix)
+                        if (isFresh) {
+                            waitingForReply.value = false
+                        } else if (!shownInitial) {
+                            BuscarMalliStore.publishStatus(
+                                "📍 Última ubicación registrada (${res.fix.timeLabel}, Batería ${res.fix.batteryPercent}%). Esperando actualización en vivo..."
+                            )
+                        }
+                    }
+                    shownInitial = true
+                    if (isFresh) return@execute
+                } else if (res.noFix != null && attempt >= 3) {
+                    runOnUiThread {
+                        waitingForReply.value = false
+                        BuscarMalliStore.publishStatus(
+                            "⚠️ El teléfono respondió a las ${res.noFix.timeLabel} (Batería ${res.noFix.batteryPercent}%), pero aún no tenía señal GPS. Pide encender GPS o abre la Red Bluetooth de Google."
+                        )
+                    }
+                    return@execute
+                }
+            }
+
+            runOnUiThread {
+                waitingForReply.value = false
+                if (!shownInitial) {
+                    BuscarMalliStore.publishStatus(
+                        "ℹ️ No hay una ubicación Wi-Fi reciente en las últimas 24 h. Si tu familiar salió sin datos ni saldo, toca el botón azul 'Red Bluetooth Sin Internet de Google' abajo."
+                    )
+                }
+            }
+        }
+    }
+
+    /** Canal 2: 100% GRATIS cuando el teléfono del adulto mayor está en la calle SIN internet y SIN saldo. */
+    private fun openGoogleOfflineBluetoothNetwork() {
+        val fmdApp = packageManager.getLaunchIntentForPackage("com.google.android.apps.adm")
+        if (fmdApp != null) {
+            fmdApp.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(fmdApp)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        try {
+            startActivity(
+                Intent(Intent.ACTION_VIEW, Uri.parse("https://www.google.com/android/find/"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+        } catch (_: Exception) {
+        }
     }
 
     private fun hasAllSmsPermissions(): Boolean {
@@ -173,18 +260,18 @@ class BuscarMalliActivity : ComponentActivity() {
     private fun sendLocateRequestSms(phone: String, code: String) {
         val cleanPhone = phone.replace(Regex("[^0-9+]"), "")
         if (cleanPhone.length < 7 || code.isBlank()) {
-            BuscarMalliStore.publishStatus("⚠️ Escribe el teléfono de tu familiar y el código secreto que aparece en MALLI → Ajustes de Familia.")
+            BuscarMalliStore.publishStatus("⚠️ Para el respaldo SMS necesitas guardar el número de teléfono y el código secreto en 'Vincular'.")
             return
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
             requestSmsPermissions()
-            BuscarMalliStore.publishStatus("⚠️ Acepta los permisos de SMS primero y vuelve a tocar 'Localizar ahora'.")
+            BuscarMalliStore.publishStatus("⚠️ Acepta permisos SMS y vuelve a intentar (requiere saldo SMS).")
             return
         }
         try {
             val smsManager = resolveSmsManager()
             if (smsManager == null) {
-                BuscarMalliStore.publishStatus("⚠️ Este teléfono no tiene servicio SMS disponible.")
+                BuscarMalliStore.publishStatus("⚠️ Servicio SMS no disponible en este teléfono.")
                 return
             }
             val cmd = BuscarMalliProtocol.buildRequestSms(code)
@@ -197,43 +284,15 @@ class BuscarMalliActivity : ComponentActivity() {
             lastRequestSentMs = System.currentTimeMillis()
             waitingForReply.value = true
             smsManager.sendTextMessage(cleanPhone, null, cmd, sentIntent, null)
-            BuscarMalliStore.publishStatus("📤 Enviando SMS de solicitud a $cleanPhone...")
+            BuscarMalliStore.publishStatus("📤 Enviando SMS a $cleanPhone (requiere saldo SMS)...")
         } catch (e: Exception) {
             waitingForReply.value = false
-            BuscarMalliStore.publishStatus("⚠️ No se pudo enviar el SMS (${e.localizedMessage ?: "revisa permisos"}). Prueba 'Enviar por app de Mensajes'.")
+            BuscarMalliStore.publishStatus("⚠️ No se pudo enviar SMS (${e.localizedMessage ?: "sin saldo/permiso"}). Usa los botones gratuitos de arriba.")
         }
     }
 
-    /** Alternativa infalible si el fabricante bloquea el envío SMS en segundo plano: abre la app de Mensajes pre-llenada. */
-    private fun openSystemSmsFallback(phone: String, code: String) {
-        val cleanPhone = phone.replace(Regex("[^0-9+]"), "")
-        if (cleanPhone.length < 7 || code.isBlank()) {
-            BuscarMalliStore.publishStatus("⚠️ Guarda primero el teléfono y el código secreto de 6 dígitos.")
-            return
-        }
-        val cmd = BuscarMalliProtocol.buildRequestSms(code)
-        lastRequestSentMs = System.currentTimeMillis()
-        waitingForReply.value = true
-        val intent = Intent(Intent.ACTION_SENDTO, Uri.parse("smsto:$cleanPhone")).apply {
-            putExtra("sms_body", cmd)
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        }
-        try {
-            startActivity(intent)
-            BuscarMalliStore.publishStatus("💬 Toca Enviar en tu app de Mensajes y luego vuelve aquí para ver el mapa.")
-        } catch (_: Exception) {
-        }
-    }
-
-    /**
-     * Escanea la bandeja de entrada SMS reciente por si Xiaomi/Samsung entregó el mensaje
-     * directamente en Mensajes sin despertar el BroadcastReceiver.
-     */
     private fun scanInboxForRecentReply(sinceMs: Long, silentIfNone: Boolean): Boolean {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
-            if (!silentIfNone) {
-                requestSmsPermissions()
-            }
             return false
         }
         val expectedCode = store.pairingCode.trim()
@@ -262,16 +321,13 @@ class BuscarMalliActivity : ComponentActivity() {
                     if (noFix != null && (expectedCode.isBlank() || noFix.code.equals(expectedCode, ignoreCase = true))) {
                         waitingForReply.value = false
                         BuscarMalliStore.publishStatus(
-                            "⚠️ El teléfono respondió a las ${noFix.timeLabel} (Batería ${noFix.batteryPercent}%), pero está en un lugar cerrado sin señal GPS. Intenta en 1 minuto."
+                            "⚠️ El teléfono respondió a las ${noFix.timeLabel} (Batería ${noFix.batteryPercent}%), pero sin señal GPS."
                         )
                         return true
                     }
                 }
             }
         } catch (_: Exception) {
-        }
-        if (!silentIfNone) {
-            BuscarMalliStore.publishStatus("🔎 Aún no llega respuesta SMS de ${store.parentName}. Verifica en MALLI → Ajustes de Familia (1234) → Buscar MALLI el 'Último registro' y que el teléfono tenga saldo SMS y GPS encendido.")
         }
         return false
     }
@@ -312,24 +368,18 @@ class BuscarMalliActivity : ComponentActivity() {
         var parentName by remember { mutableStateOf(store.parentName) }
         var parentPhone by remember { mutableStateOf(store.parentPhone) }
         var pairingCode by remember { mutableStateOf(store.pairingCode) }
-        var showPairing by remember { mutableStateOf(parentPhone.isBlank() || pairingCode.isBlank()) }
+        var showPairing by remember { mutableStateOf(pairingCode.isBlank()) }
 
-        // Mientras esperamos respuesta, revisar la bandeja SMS cada 4 s durante 90 s (respaldo infalible en Xiaomi/Samsung)
-        LaunchedEffect(isWaiting, lastRequestSentMs) {
-            if (!isWaiting) return@LaunchedEffect
+        // Respaldo de bandeja SMS si el usuario usó el botón SMS
+        LaunchedEffect(lastRequestSentMs) {
+            if (lastRequestSentMs == 0L) return@LaunchedEffect
             val start = lastRequestSentMs
-            repeat(22) {
+            repeat(15) {
                 delay(4_000L)
                 if (!waitingForReply.value) return@LaunchedEffect
                 if (scanInboxForRecentReply(sinceMs = start - 5_000L, silentIfNone = true)) {
                     return@LaunchedEffect
                 }
-            }
-            if (waitingForReply.value) {
-                waitingForReply.value = false
-                BuscarMalliStore.publishStatus(
-                    "⏱️ Pasó 1 minuto sin respuesta. Verifica en el teléfono de $parentName (MALLI → M 2s → 1234 → Buscar MALLI): 1) Que tenga saldo/señal SMS, 2) Que el código sea exacto, 3) Que SMS y GPS estén en ✅."
-                )
             }
         }
 
@@ -357,7 +407,7 @@ class BuscarMalliActivity : ComponentActivity() {
                         Column(modifier = Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                             Text("📍 Buscar MALLI", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.Bold)
                             Text(
-                                "Localizador familiar SIN INTERNET en el teléfono del adulto mayor (GPS por satélite + SMS).",
+                                "Localizador familiar 100% GRATIS (sin saldo SMS) por Wi-Fi cifrado + Red Bluetooth Sin Internet de Google.",
                                 color = Color.White.copy(alpha = 0.88f),
                                 fontSize = 14.sp
                             )
@@ -384,52 +434,54 @@ class BuscarMalliActivity : ComponentActivity() {
                         }
                     }
 
-                    // Botón gigante principal para localizar
+                    // Botón 1 (PRINCIPAL): 100% GRATIS sin saldo SMS
                     Button(
-                        onClick = { sendLocateRequestSms(parentPhone, pairingCode) },
+                        onClick = { locateFreeViaCloud(pairingCode) },
                         colors = ButtonDefaults.buttonColors(containerColor = teal),
                         shape = RoundedCornerShape(16.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 62.dp)
                     ) {
-                        Text("📍 Localizar a $parentName ahora (Sin datos)", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text(
+                            "📍 Localizar a $parentName (Gratis / sin saldo)",
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+
+                    // Botón 2: SIN INTERNET NI SALDO en el teléfono del adulto mayor (Red Bluetooth comunitaria de Android)
+                    Button(
+                        onClick = { openGoogleOfflineBluetoothNetwork() },
+                        colors = ButtonDefaults.buttonColors(containerColor = navy),
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                    ) {
+                        Text(
+                            "🔵 Localizar SIN INTERNET ni saldo (Red Bluetooth Google)",
+                            fontSize = 14.5.sp,
+                            fontWeight = FontWeight.Bold,
+                            textAlign = TextAlign.Center
+                        )
                     }
 
                     Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        OutlinedButton(
-                            onClick = {
-                                if (!hasAllSmsPermissions()) {
-                                    requestSmsPermissions()
-                                } else {
-                                    scanInboxForRecentReply(sinceMs = System.currentTimeMillis() - 15 * 60_000L, silentIfNone = false)
-                                }
-                            },
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
-                        ) {
-                            Text(
-                                if (hasAllSmsPermissions()) "🔄 Revisar SMS" else "🔐 Permisos SMS",
-                                fontWeight = FontWeight.Bold,
-                                color = navy
-                            )
-                        }
                         OutlinedButton(
                             onClick = { showPairing = !showPairing },
                             shape = RoundedCornerShape(12.dp),
                             modifier = Modifier.weight(1f).heightIn(min = 48.dp)
                         ) {
-                            Text(if (showPairing) "Ocultar datos" else "⚙️ Vincular", fontWeight = FontWeight.Bold, color = navy)
+                            Text(if (showPairing) "Ocultar código" else "⚙️ Código / Vincular", fontWeight = FontWeight.Bold, color = navy)
+                        }
+                        OutlinedButton(
+                            onClick = { sendLocateRequestSms(parentPhone, pairingCode) },
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                        ) {
+                            Text("📡 Respaldo SMS", fontWeight = FontWeight.Bold, color = navy)
                         }
                     }
 
-                    OutlinedButton(
-                        onClick = { openSystemSmsFallback(parentPhone, pairingCode) },
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 46.dp)
-                    ) {
-                        Text("💬 Enviar solicitud usando app normal de Mensajes", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, color = navy)
-                    }
-
-                    // Tarjeta de vinculación con el teléfono MALLI del padre/madre
+                    // Tarjeta de vinculación (solo requiere el código de 6 dígitos para funcionar gratis)
                     if (showPairing) {
                         Card(
                             colors = CardDefaults.cardColors(containerColor = Color.White),
@@ -440,7 +492,7 @@ class BuscarMalliActivity : ComponentActivity() {
                             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                                 Text("Vincular con el teléfono MALLI de tu familiar", fontWeight = FontWeight.Bold, color = navy, fontSize = 17.sp)
                                 Text(
-                                    "En el teléfono de tu familiar abre MALLI → mantén presionada la 'M' arriba → Ajustes de Familia (1234) → 'Buscar MALLI' para ver el código de 6 dígitos.",
+                                    "En el teléfono de tu familiar abre MALLI → mantén presionada la 'M' arriba → clave 1234 → 'Buscar MALLI' y copia aquí el código de 6 dígitos.",
                                     fontSize = 13.sp,
                                     color = Color(0xFF46586E)
                                 )
@@ -452,16 +504,16 @@ class BuscarMalliActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 OutlinedTextField(
-                                    value = parentPhone,
-                                    onValueChange = { parentPhone = it },
-                                    label = { Text("Número de teléfono de tu familiar") },
+                                    value = pairingCode,
+                                    onValueChange = { if (it.length <= 10) pairingCode = it.filter(Char::isLetterOrDigit) },
+                                    label = { Text("Código secreto de 6 dígitos de MALLI (obligatorio)") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 OutlinedTextField(
-                                    value = pairingCode,
-                                    onValueChange = { if (it.length <= 10) pairingCode = it.filter(Char::isLetterOrDigit) },
-                                    label = { Text("Código secreto de 6 dígitos de MALLI") },
+                                    value = parentPhone,
+                                    onValueChange = { parentPhone = it },
+                                    label = { Text("Teléfono de tu familiar (opcional, solo para llamar o SMS)") },
                                     singleLine = true,
                                     modifier = Modifier.fillMaxWidth()
                                 )
@@ -471,7 +523,7 @@ class BuscarMalliActivity : ComponentActivity() {
                                         store.parentPhone = parentPhone.trim()
                                         store.pairingCode = pairingCode.trim().uppercase(Locale.US)
                                         showPairing = false
-                                        BuscarMalliStore.publishStatus("✅ Teléfono de ${store.parentName} vinculado correctamente.")
+                                        BuscarMalliStore.publishStatus("✅ Código guardado. Toca el botón verde 'Localizar (Gratis / sin saldo)'.")
                                     },
                                     colors = ButtonDefaults.buttonColors(containerColor = navy),
                                     shape = RoundedCornerShape(12.dp),
@@ -532,12 +584,14 @@ class BuscarMalliActivity : ComponentActivity() {
                                     ) {
                                         Text("🗺️ Ir en Google Maps", fontWeight = FontWeight.Bold)
                                     }
-                                    OutlinedButton(
-                                        onClick = { dialParent(parentPhone) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        modifier = Modifier.weight(0.9f).heightIn(min = 52.dp)
-                                    ) {
-                                        Text("📞 Llamar", fontWeight = FontWeight.Bold, color = teal)
+                                    if (parentPhone.isNotBlank()) {
+                                        OutlinedButton(
+                                            onClick = { dialParent(parentPhone) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            modifier = Modifier.weight(0.9f).heightIn(min = 52.dp)
+                                        ) {
+                                            Text("📞 Llamar", fontWeight = FontWeight.Bold, color = teal)
+                                        }
                                     }
                                 }
                             }
