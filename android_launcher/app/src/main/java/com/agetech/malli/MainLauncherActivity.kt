@@ -512,6 +512,28 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
+    private fun launchRealGoogleApp(query: String = "") {
+        if (buildVpnPrepareIntent(this) == null && !DnsShieldVpnService.isRunning.get()) {
+            startDnsShieldService()
+        }
+        val q = query.trim()
+        if (q.isNotBlank()) {
+            showFloatingOverlayPill(isYouTube = false)
+            val url = "https://www.google.com/search?q=${Uri.encode(q)}"
+            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(intent)
+                return
+            } catch (_: Exception) {
+            }
+        }
+        launchExternalAppWithPill(
+            "com.google.android.googlequicksearchbox",
+            "Google",
+            listOf("com.android.chrome", "com.sec.android.app.sbrowser")
+        )
+    }
+
     private fun launchDefaultSmsAppWithPill() {
         showFloatingOverlayPill(isYouTube = false)
         val smsHome = Intent(Intent.ACTION_MAIN).apply {
@@ -683,10 +705,8 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 speak(if (action.expand) "Agrandando el video en pantalla completa." else "Volviendo al tamaño normal.")
             }
             is VoiceCommandProcessor.CommandAction.SearchGoogle -> {
-                googleQueryState.value = action.query
-                currentRouteState.value = "google"
                 voiceDialogOpen.value = false
-                speak("Buscando en Google de forma segura.")
+                launchRealGoogleApp(action.query)
             }
             is VoiceCommandProcessor.CommandAction.OpenPasswords -> {
                 currentRouteState.value = "passwords"
@@ -1127,6 +1147,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                             youtubeQueryState.value = ""
                                             currentRouteState.value = "music"
                                         }
+                                        "google" -> launchRealGoogleApp()
                                         "sms_bridge" -> launchDefaultSmsAppWithPill()
                                         else -> {
                                             when (next) {
