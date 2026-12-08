@@ -1085,30 +1085,12 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                                         shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                                        modifier = Modifier.weight(1.3f).fillMaxHeight().heightIn(min = 56.dp)
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
                                     ) {
                                         Text(
                                             "🎙️ Di \"Malli\"",
-                                            fontSize = (17f * fontBump).sp,
-                                            fontWeight = FontWeight.Bold,
-                                            textAlign = TextAlign.Center,
-                                            maxLines = 2
-                                        )
-                                    }
-                                    Button(
-                                        onClick = {
-                                            telemetry.increment("sos_triggered")
-                                            currentRouteState.value = "sos"
-                                        },
-                                        colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 12.dp),
-                                        modifier = Modifier.weight(0.95f).fillMaxHeight().heightIn(min = 56.dp)
-                                    ) {
-                                        Text(
-                                            "🆘 AYUDA",
-                                            fontSize = (16f * fontBump).sp,
+                                            fontSize = (18f * fontBump).sp,
                                             fontWeight = FontWeight.Bold,
                                             textAlign = TextAlign.Center,
                                             maxLines = 2
