@@ -83,6 +83,7 @@
         <!-- Actividad principal: Launcher HOME + Marcador Simplificado -->
         <activity
             android:name=".MainLauncherActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden"
             android:exported="true"
             android:launchMode="singleTask"
             android:screenOrientation="portrait"

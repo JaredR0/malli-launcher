@@ -46,9 +46,8 @@ class MalliGuardianAccessibilityService : AccessibilityService() {
             val clean = rawLabel.lowercase().trim()
             if (clean.isBlank()) return false
             if (clean.any { it.isDigit() }) return false
-            if (clean.contains("en ") || clean.contains("in ")) return false
             val valid = listOf("saltar anuncio", "omitir anuncio", "saltar anuncios", "omitir anuncios", "saltar", "omitir", "skip ad", "skip ads", "skip")
-            return valid.any { clean == it || clean.startsWith("$it ") }
+            return valid.any { clean == it || clean.startsWith("$it ") || clean.endsWith(" $it") }
         }
 
         /**

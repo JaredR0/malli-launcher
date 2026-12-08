@@ -13,6 +13,7 @@ import com.agetech.malli.system.MalliRingtonePlayer
 import com.agetech.malli.system.MalliWakeWordController
 import com.agetech.malli.system.PhoneLiftDetector
 import com.agetech.malli.system.VoiceCommandProcessor
+import com.agetech.malli.ui.YouTubeAdBlocker
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -201,5 +202,10 @@ class CoreLogicTest {
         assertTrue(MalliGuardianAccessibilityService.isReadySkipAdLabel("Skip"))
         assertFalse(MalliGuardianAccessibilityService.isReadySkipAdLabel("Omitir en 4"))
         assertFalse(MalliGuardianAccessibilityService.isReadySkipAdLabel("Saltar anuncio en 3 s"))
+
+        assertTrue(YouTubeAdBlocker.isYouTubeAdRequest("https://www.youtube.com/pagead/interaction/?ai=123"))
+        assertTrue(YouTubeAdBlocker.isYouTubeAdRequest("https://googleads.g.doubleclick.net/pagead/ads"))
+        assertFalse(YouTubeAdBlocker.isYouTubeAdRequest("https://rr1---sn-abc.googlevideo.com/videoplayback?id=1"))
+        assertFalse(YouTubeAdBlocker.isYouTubeAdRequest("https://i.ytimg.com/vi/abc/hqdefault.jpg"))
     }
 }

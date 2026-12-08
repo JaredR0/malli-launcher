@@ -68,6 +68,7 @@ import com.agetech.malli.ui.QuickStartWelcomeScreen
 import com.agetech.malli.ui.SimpleCameraScreen
 import com.agetech.malli.ui.SosEmergencyScreen
 import com.agetech.malli.ui.VerifiedAppStoreScreen
+import com.agetech.malli.ui.YouTubeSafeTheaterScreen
 import com.agetech.malli.ui.buildDialerRoleIntent
 import com.agetech.malli.ui.buildHomeRoleIntent
 import com.agetech.malli.ui.buildVpnPrepareIntent
@@ -111,6 +112,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private val voiceDialogOpen = mutableStateOf(false)
     private val voiceFeedbackText = mutableStateOf("Toca el botón azul para hablar o elige una opción rápida.")
     private val googleQueryState = mutableStateOf("")
+    private val youtubeQueryState = mutableStateOf("")
     private val timerSecondsState = mutableIntStateOf(0)
 
     private val networkUiState = mutableStateOf(
@@ -573,18 +575,10 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     private fun openYouTubeSearch(query: String) {
-        val q = query.trim().ifBlank { "Boleros clásicos" }
-        habits.recordMusicPreference(q)
-        showFloatingOverlayPill(isYouTube = true)
-        speak("Buscando $q en YouTube. Si quieres ver el video más grande y acostado, toca Agrandar arriba o dime Malli agranda la imagen.")
-        val intent = Intent(
-            Intent.ACTION_VIEW,
-            Uri.parse("https://www.youtube.com/results?search_query=${Uri.encode(q)}")
-        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        try {
-            startActivity(intent)
-        } catch (_: Exception) {
-        }
+        val q = query.trim()
+        if (q.isNotBlank()) habits.recordMusicPreference(q)
+        youtubeQueryState.value = q
+        currentRouteState.value = "music"
     }
 
     private fun launchVoiceRecognizer() {
@@ -931,7 +925,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                 Scaffold(
                     topBar = {
-                        if (route != "sos") {
+                        if (route != "sos" && route != "music") {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -1031,7 +1025,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                         }
                     },
                     bottomBar = {
-                        if (route != "sos") {
+                        if (route != "sos" && route != "music") {
                             Surface(
                                 color = MaterialTheme.colorScheme.surface,
                                 shadowElevation = 8.dp,
@@ -1129,7 +1123,10 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         // Abrir WhatsApp, Messenger, YouTube y SMS directo en 1 toque (sin pantallas puente ni avisos)
                                         "whatsapp_bridge" -> launchExternalAppWithPill("com.whatsapp", "WhatsApp", listOf("com.whatsapp.w4b"))
                                         "messenger_bridge" -> launchExternalAppWithPill("com.facebook.orca", "Messenger", listOf("com.facebook.mlite"))
-                                        "music" -> launchExternalAppWithPill("com.google.android.youtube", "YouTube")
+                                        "music" -> {
+                                            youtubeQueryState.value = ""
+                                            currentRouteState.value = "music"
+                                        }
                                         "sms_bridge" -> launchDefaultSmsAppWithPill()
                                         else -> {
                                             when (next) {
@@ -1405,12 +1402,11 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 onHelp = { speak("Toca el botón verde para abrir Messenger. Arriba tendrás el botón azul para volver a MALLI.") }
                             )
 
-                            "music" -> YouTubeMusicBridgeScreen(
+                            "music" -> YouTubeSafeTheaterScreen(
                                 fontBump = fontBump,
-                                onSearchYouTube = { q -> openYouTubeSearch(q) },
-                                onOpenYouTubeHome = { launchExternalAppWithPill("com.google.android.youtube", "YouTube") },
-                                onBack = { currentRouteState.value = "home" },
-                                onHelp = { speak("Escribe lo que quieras ver o escuchar y toca Buscar en YouTube, o abre YouTube directamente.") }
+                                initialQuery = youtubeQueryState.value,
+                                onOpenExternalYouTubeApp = { launchExternalAppWithPill("com.google.android.youtube", "YouTube") },
+                                onBack = { currentRouteState.value = "home" }
                             )
                         }
                     }
