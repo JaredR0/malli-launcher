@@ -20,6 +20,7 @@ import android.provider.Settings
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.WindowManager
 import android.widget.Button
@@ -177,57 +178,93 @@ class MalliOverlayService : Service() {
     }
 
     /**
-     * Barra superior difuminada de ancho completo colocada exactamente DEBAJO de la cámara /
-     * barra de estado en cualquier teléfono (fuera de la zona de gestos del sistema),
-     * mostrando en grande únicamente "⬅️ VOLVER" para que siempre responda al primer toque.
+     * Botón fijo "⬅️ VOLVER" colocado debajo de la cámara SOLO en el centro (ancho compacto),
+     * dejando 100% libres los botones de la izquierda (Atrás) y de la derecha (Llamada 📞,
+     * Videollamada 📹, Buscar 🔍 y Menú ⋮) en WhatsApp, Messenger y Google.
+     * Además permite deslizarlo suavemente si alguna app tuviera un botón justo en el centro.
      */
     private fun showFloatingHomePill(isYouTube: Boolean) {
         removePill()
-        val diffuserBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER
-            setPadding(dp(16), dp(12), dp(16), dp(12))
-            minimumHeight = dp(48)
-            background = GradientDrawable(
-                GradientDrawable.Orientation.TOP_BOTTOM,
-                intArrayOf(
-                    Color.parseColor("#EB1B365D"),
-                    Color.parseColor("#CC1B365D"),
-                    Color.parseColor("#881B365D")
-                )
-            )
-            setOnClickListener {
-                pauseExternalMediaAndReturnHome(fromYouTube = isYouTube)
-            }
-        }
 
-        val labelVolver = TextView(this).apply {
-            text = "⬅️  VOLVER"
-            setTextColor(Color.WHITE)
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
-            typeface = Typeface.DEFAULT_BOLD
-            gravity = Gravity.CENTER
-            letterSpacing = 0.06f
-        }
-        diffuserBar.addView(labelVolver)
-
-        // Sin FLAG_LAYOUT_IN_SCREEN ni FLAG_LAYOUT_NO_LIMITS: Android coloca la barra
-        // exactamente debajo de la cámara/barra de estado en cualquier marca de teléfono.
         val params = WindowManager.LayoutParams(
-            WindowManager.LayoutParams.MATCH_PARENT,
+            WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.WRAP_CONTENT,
             WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT
         ).apply {
-            gravity = Gravity.TOP or Gravity.START
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
             x = 0
-            y = 0
+            y = dp(2)
+        }
+
+        val pillContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(dp(18), dp(7), dp(18), dp(7))
+            minimumHeight = dp(38)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#E61B365D"))
+                cornerRadius = dp(20).toFloat()
+                setStroke(dp(1), Color.parseColor("#66FFFFFF"))
+            }
+            elevation = dp(4).toFloat()
+        }
+
+        val labelVolver = TextView(this).apply {
+            text = "⬅️ VOLVER"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 15.5f)
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            letterSpacing = 0.04f
+        }
+        pillContainer.addView(labelVolver)
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var dragged = false
+        val touchSlop = dp(10)
+
+        pillContainer.setOnTouchListener { _, event ->
+            when (event.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    dragged = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = (event.rawX - downRawX).toInt()
+                    val dy = (event.rawY - downRawY).toInt()
+                    if (kotlin.math.abs(dx) > touchSlop || kotlin.math.abs(dy) > touchSlop) {
+                        dragged = true
+                        params.x = startX + dx
+                        params.y = (startY + dy).coerceAtLeast(0)
+                        try {
+                            windowManager?.updateViewLayout(pillContainer, params)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!dragged) {
+                        pauseExternalMediaAndReturnHome(fromYouTube = isYouTube)
+                    }
+                    true
+                }
+                else -> false
+            }
         }
 
         try {
-            windowManager?.addView(diffuserBar, params)
-            pillView = diffuserBar
+            windowManager?.addView(pillContainer, params)
+            pillView = pillContainer
         } catch (_: Exception) {
         }
     }
