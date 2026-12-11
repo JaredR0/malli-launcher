@@ -173,10 +173,8 @@ fun MalliSubScreenHeader(
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
             OutlinedButton(
@@ -184,22 +182,21 @@ fun MalliSubScreenHeader(
                 shape = RoundedCornerShape(14.dp),
                 border = BorderStroke(1.2.dp, MalliColors.Border),
                 colors = ButtonDefaults.outlinedButtonColors(containerColor = MaterialTheme.colorScheme.surface),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier
-                    .weight(1.3f)
-                    .fillMaxHeight()
-                    .heightIn(min = 48.dp)
+                    .weight(1f)
+                    .height(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.ArrowBack,
                     contentDescription = null,
                     tint = MalliColors.Navy,
-                    modifier = Modifier.size(20.dp)
+                    modifier = Modifier.size(19.dp)
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     "Inicio",
-                    fontSize = (15.5f * fontBump).sp,
+                    fontSize = (15f * fontBump).sp,
                     fontWeight = FontWeight.Bold,
                     color = MalliColors.Navy,
                     textAlign = TextAlign.Center,
@@ -210,11 +207,10 @@ fun MalliSubScreenHeader(
                 onClick = onHelp,
                 shape = RoundedCornerShape(14.dp),
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF1F8)),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                contentPadding = PaddingValues(horizontal = 12.dp),
                 modifier = Modifier
-                    .weight(0.8f)
-                    .fillMaxHeight()
-                    .heightIn(min = 48.dp)
+                    .weight(1f)
+                    .height(48.dp)
             ) {
                 Icon(
                     imageVector = Icons.Rounded.HelpOutline,
@@ -222,11 +218,11 @@ fun MalliSubScreenHeader(
                     tint = MalliColors.Navy,
                     modifier = Modifier.size(19.dp)
                 )
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(6.dp))
                 Text(
                     "Ayuda",
-                    fontSize = (14.5f * fontBump).sp,
-                    fontWeight = FontWeight.SemiBold,
+                    fontSize = (15f * fontBump).sp,
+                    fontWeight = FontWeight.Bold,
                     color = MalliColors.Navy,
                     textAlign = TextAlign.Center,
                     maxLines = 1

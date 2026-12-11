@@ -47,12 +47,17 @@ fun HomeLauncherScreen(
     latestRecord: ClinicalRecord?,
     missedCaller: String?,
     habitSuggestion: HabitLearner.ProactiveSuggestion?,
+    pinnedApps: List<Pair<String, String>>,
     onAcceptHabit: (HabitLearner.ProactiveSuggestion) -> Unit,
     onDismissHabit: (String) -> Unit,
     onReturnMissedCall: (String) -> Unit,
+    onLaunchExternalPackage: (packageName: String, friendlyName: String) -> Unit,
     onNavigate: (String) -> Unit
 ) {
+    val extraPages = remember(pinnedApps) { pinnedApps.chunked(6) }
+    val totalPages = 2 + extraPages.size
     var page by remember { mutableIntStateOf(1) }
+    if (page > totalPages) page = totalPages
 
     Column(
         modifier = Modifier
@@ -118,19 +123,19 @@ fun HomeLauncherScreen(
                             onClick = { onAcceptHabit(habitSuggestion) },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                             shape = RoundedCornerShape(10.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1.1f).heightIn(min = 38.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).height(42.dp)
                         ) {
-                            Text("Sí, por favor", fontSize = 13.5.sp, fontWeight = FontWeight.Bold)
+                            Text("Sí, por favor", fontSize = 13.5.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = { onDismissHabit(habitSuggestion.id) },
                             shape = RoundedCornerShape(10.dp),
                             border = BorderStroke(1.dp, MalliColors.HabitBorder),
-                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(0.9f).heightIn(min = 38.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).height(42.dp)
                         ) {
-                            Text("Ahora no", fontSize = 13.5.sp, color = MalliColors.Navy, fontWeight = FontWeight.SemiBold)
+                            Text("Ahora no", fontSize = 13.5.sp, color = MalliColors.Navy, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -275,7 +280,7 @@ fun HomeLauncherScreen(
                     }
                 )
             }
-        } else {
+        } else if (page == 2) {
             // Página 2 ESTÁTICA: tarjeta compacta de ubicación + 4 filas de 2 herramientas (0 scroll)
             Column(
                 modifier = Modifier.fillMaxWidth().weight(1f),
@@ -428,30 +433,121 @@ fun HomeLauncherScreen(
                     }
                 )
             }
+        } else {
+            // Páginas 3, 4, ... creadas automáticamente con las apps agregadas desde "Aplicaciones"
+            // Siempre 3 filas x 2 columnas con espacios reservados para mantener idéntico tamaño en todos los botones
+            val pageApps = extraPages.getOrNull(page - 3).orEmpty()
+            Column(
+                modifier = Modifier.fillMaxWidth().weight(1f),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                for (rowIdx in 0 until 3) {
+                    val leftApp = pageApps.getOrNull(rowIdx * 2)
+                    val rightApp = pageApps.getOrNull(rowIdx * 2 + 1)
+                    StaticTileRow(
+                        modifier = Modifier.weight(1f),
+                        left = {
+                            if (leftApp != null) {
+                                MalliAppTile(
+                                    label = leftApp.second,
+                                    fallbackIcon = Icons.Rounded.Apps,
+                                    badgeBg = MalliColors.BadgeAppsBg,
+                                    badgeFg = MalliColors.BadgeAppsFg,
+                                    fontBump = fontBump,
+                                    iconSize = 54.dp,
+                                    candidatePackages = listOf(leftApp.first)
+                                ) { onLaunchExternalPackage(leftApp.first, leftApp.second) }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
+                            }
+                        },
+                        right = {
+                            if (rightApp != null) {
+                                MalliAppTile(
+                                    label = rightApp.second,
+                                    fallbackIcon = Icons.Rounded.Apps,
+                                    badgeBg = MalliColors.BadgeAppsBg,
+                                    badgeFg = MalliColors.BadgeAppsFg,
+                                    fontBump = fontBump,
+                                    iconSize = 54.dp,
+                                    candidatePackages = listOf(rightApp.first)
+                                ) { onLaunchExternalPackage(rightApp.first, rightApp.second) }
+                            } else {
+                                Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
+                            }
+                        }
+                    )
+                }
+            }
         }
 
-        // Botón limpio y corto para cambiar de página
-        FilledTonalButton(
-            onClick = { page = if (page == 1) 2 else 1 },
-            colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF1F8)),
-            shape = RoundedCornerShape(14.dp),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
-            modifier = Modifier.fillMaxWidth().height(48.dp)
-        ) {
-            if (page == 2) {
-                Icon(Icons.Rounded.ArrowBack, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(19.dp))
-                Spacer(modifier = Modifier.width(6.dp))
+        // Navegación inferior de páginas con botones estrictamente uniformes
+        if (totalPages == 2) {
+            FilledTonalButton(
+                onClick = { page = if (page == 1) 2 else 1 },
+                colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF1F8)),
+                shape = RoundedCornerShape(14.dp),
+                contentPadding = PaddingValues(horizontal = 16.dp),
+                modifier = Modifier.fillMaxWidth().height(48.dp)
+            ) {
+                if (page == 2) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(19.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                }
+                Text(
+                    text = if (page == 1) "Otra página" else "Página principal",
+                    fontSize = (15.5f * fontBump).sp,
+                    fontWeight = FontWeight.Bold,
+                    color = MalliColors.Navy,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (page == 1) {
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(19.dp))
+                }
             }
-            Text(
-                text = if (page == 1) "Otra página" else "Página principal",
-                fontSize = (15.5f * fontBump).sp,
-                fontWeight = FontWeight.Bold,
-                color = MalliColors.Navy,
-                maxLines = 1
-            )
-            if (page == 1) {
-                Spacer(modifier = Modifier.width(6.dp))
-                Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(19.dp))
+        } else {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                FilledTonalButton(
+                    onClick = { page = if (page > 1) page - 1 else totalPages },
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF1F8)),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (page == 1) "Última" else "Anterior",
+                        fontSize = (14.5f * fontBump).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MalliColors.Navy,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                FilledTonalButton(
+                    onClick = { page = if (page < totalPages) page + 1 else 1 },
+                    colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF1F8)),
+                    shape = RoundedCornerShape(14.dp),
+                    contentPadding = PaddingValues(horizontal = 10.dp),
+                    modifier = Modifier.weight(1f).height(48.dp)
+                ) {
+                    Text(
+                        text = if (page == totalPages) "Inicio" else "Otra página",
+                        fontSize = (14.5f * fontBump).sp,
+                        fontWeight = FontWeight.Bold,
+                        color = MalliColors.Navy,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(18.dp))
+                }
             }
         }
     }
@@ -565,16 +661,27 @@ internal fun RealAppIconBadge(
     }
 }
 
+private val appIconMemoryCache = LinkedHashMap<String, ImageBitmap>(32, 0.75f, true)
+
 private fun loadRealInstalledAppIcon(
     context: Context,
     candidatePackages: List<String>,
     fallbackCategory: String?
 ): ImageBitmap? {
+    val cacheKey = candidatePackages.joinToString("|") + "#" + (fallbackCategory ?: "")
+    synchronized(appIconMemoryCache) {
+        appIconMemoryCache[cacheKey]?.let { return it }
+    }
     val pm = context.packageManager
     for (pkg in candidatePackages) {
         try {
             val drawable = pm.getApplicationIcon(pkg)
-            return drawable.toBitmap(144, 144).asImageBitmap()
+            val bmp = drawable.toBitmap(144, 144).asImageBitmap()
+            synchronized(appIconMemoryCache) {
+                if (appIconMemoryCache.size > 60) appIconMemoryCache.clear()
+                appIconMemoryCache[cacheKey] = bmp
+            }
+            return bmp
         } catch (_: Exception) {
         }
     }
@@ -584,7 +691,11 @@ private fun loadRealInstalledAppIcon(
             val resolved = pm.resolveActivity(intent, 0)
             val drawable = resolved?.loadIcon(pm)
             if (drawable != null) {
-                return drawable.toBitmap(144, 144).asImageBitmap()
+                val bmp = drawable.toBitmap(144, 144).asImageBitmap()
+                synchronized(appIconMemoryCache) {
+                    appIconMemoryCache[cacheKey] = bmp
+                }
+                return bmp
             }
         } catch (_: Exception) {
         }

@@ -41,10 +41,12 @@ import javax.crypto.spec.SecretKeySpec
 object FreeCloudLocatorSync {
 
     private const val RELAY_BASE = "https://ntfy.sh"
-    private const val AUTO_PUBLISH_INTERVAL_MS = 180_000L // cada 3 min o al recibir ping
+    private const val AUTO_PUBLISH_INTERVAL_MS = 600_000L // cada 10 min para cuidar batería (o al recibir ping)
+    private const val MIN_PING_CHECK_INTERVAL_MS = 120_000L // evita polling HTTPS repetido en reposo
 
     private val executor = Executors.newSingleThreadExecutor()
     @Volatile private var lastPublishMs: Long = 0L
+    @Volatile private var lastPingCheckMs: Long = 0L
     @Volatile private var lastHandledPingId: String = ""
 
     fun deriveTopicSuffix(secretCode: String): String {
@@ -101,8 +103,15 @@ object FreeCloudLocatorSync {
             }
 
             val code = repo.caregiverLocatorCode
-            val pingRequested = !forceNow && hasPendingCloudPing(code)
-            val elapsed = System.currentTimeMillis() - lastPublishMs
+            val now = System.currentTimeMillis()
+            val shouldCheckPing = !forceNow && (now - lastPingCheckMs >= MIN_PING_CHECK_INTERVAL_MS)
+            val pingRequested = if (shouldCheckPing) {
+                lastPingCheckMs = now
+                hasPendingCloudPing(code)
+            } else {
+                false
+            }
+            val elapsed = now - lastPublishMs
             if (!forceNow && !pingRequested && elapsed < AUTO_PUBLISH_INTERVAL_MS) {
                 onDone?.invoke("Ubicación ya actualizada recientemente.")
                 return@execute

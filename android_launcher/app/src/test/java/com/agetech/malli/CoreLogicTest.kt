@@ -2,6 +2,7 @@ package com.agetech.malli
 
 import com.agetech.malli.data.ClinicalRecord
 import com.agetech.malli.data.DoctorValidation
+import com.agetech.malli.data.EncryptedVaultRepository
 import com.agetech.malli.data.MedicalProfile
 import com.agetech.malli.data.MedicationItem
 import com.agetech.malli.data.QrCodeEncoder
@@ -213,5 +214,40 @@ class CoreLogicTest {
         assertTrue(enc.startsWith("ENC1:"))
         assertEquals("MALLI_POS 842915 14.634915,-90.506882 12m 78% 14:25", FreeCloudLocatorSync.decryptForCode("842915", enc))
         assertEquals(null, FreeCloudLocatorSync.decryptForCode("999999", enc))
+    }
+
+    @Test
+    fun localPhoneStripperAndExpandedVoiceCommandsWorkAccurately() {
+        // Quitar prefijo +502 / 502 del número propio
+        assertEquals("5544 3322", EncryptedVaultRepository.stripCountryCodeForDisplay("+502 5544-3322"))
+        assertEquals("5544 3322", EncryptedVaultRepository.stripCountryCodeForDisplay("50255443322"))
+        assertEquals("5544 3322", EncryptedVaultRepository.stripCountryCodeForDisplay("55443322"))
+
+        // Abrir WhatsApp normal y con altavoz
+        val wa = VoiceCommandProcessor.parse("Malli abre WhatsApp")
+        assertTrue(wa is VoiceCommandProcessor.CommandAction.OpenApp)
+        assertEquals("whatsapp", (wa as VoiceCommandProcessor.CommandAction.OpenApp).appQuery)
+        assertFalse(wa.withSpeaker)
+
+        val waSpk = VoiceCommandProcessor.parse("Malli pon en altavoz WhatsApp")
+        assertTrue(waSpk is VoiceCommandProcessor.CommandAction.OpenApp)
+        assertEquals("whatsapp", (waSpk as VoiceCommandProcessor.CommandAction.OpenApp).appQuery)
+        assertTrue(waSpk.withSpeaker)
+
+        // WhatsApp buscando persona
+        val waPerson = VoiceCommandProcessor.parse("Malli quiero hablar con María en WhatsApp")
+        assertTrue(waPerson is VoiceCommandProcessor.CommandAction.WhatsAppContact)
+        assertEquals("maria", (waPerson as VoiceCommandProcessor.CommandAction.WhatsAppContact).queryName)
+
+        // Música directa en YouTube
+        val yt = VoiceCommandProcessor.parse("Malli quiero música de Vicente Fernández")
+        assertTrue(yt is VoiceCommandProcessor.CommandAction.SearchYouTube)
+        assertEquals("vicente fernandez", (yt as VoiceCommandProcessor.CommandAction.SearchYouTube).query)
+
+        // Abrir cualquier otra app y hora
+        val fb = VoiceCommandProcessor.parse("Malli abre Facebook")
+        assertTrue(fb is VoiceCommandProcessor.CommandAction.OpenApp)
+        assertEquals("facebook", (fb as VoiceCommandProcessor.CommandAction.OpenApp).appQuery)
+        assertTrue(VoiceCommandProcessor.parse("Malli qué hora es") is VoiceCommandProcessor.CommandAction.ReadTimeAndDate)
     }
 }

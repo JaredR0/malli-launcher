@@ -4,13 +4,17 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Apps
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -25,14 +29,20 @@ import com.agetech.malli.ui.theme.MalliColors
 import com.agetech.malli.ui.theme.MalliSubScreenHeader
 
 /**
- * Cajón limpio de "Aplicaciones" (sin lista de apps sugeridas de terceros):
+ * Cajón limpio de "Aplicaciones" (sin apps sugeridas de terceros):
  * - Buscador seguro en tienda oficial que filtra limpiadores/antivirus falsos y casinos.
- * - Lista real de las aplicaciones instaladas en el teléfono con sus íconos oficiales.
+ * - Lista real de las aplicaciones instaladas con 2 botones del mismo tamaño exacto:
+ *   1) Agregar / Quitar de la pantalla principal (crea nuevas páginas automáticamente).
+ *   2) Desinstalar de forma segura.
  */
 @Composable
 fun VerifiedAppStoreScreen(
     fontBump: Float,
+    pinnedPackages: Set<String>,
+    refreshTick: Int,
     onLaunchExternalPackage: (packageName: String, friendlyName: String) -> Unit,
+    onTogglePinToHome: (packageName: String, friendlyName: String, pinned: Boolean) -> Unit,
+    onUninstallPackage: (packageName: String, friendlyName: String) -> Unit,
     onSpeak: (String) -> Unit,
     onBack: () -> Unit,
     onHelp: () -> Unit
@@ -40,8 +50,9 @@ fun VerifiedAppStoreScreen(
     val context = LocalContext.current
     var search by remember { mutableStateOf("") }
     var blockedWarning by remember { mutableStateOf<String?>(null) }
+    var appToUninstall by remember { mutableStateOf<Pair<String, String>?>(null) }
 
-    val installedUserApps = remember { loadInstalledSafeApps(context) }
+    val installedUserApps = remember(refreshTick) { loadInstalledSafeApps(context) }
     val scamKeywords = listOf("limpiador", "antivirus", "booster", "acelerador", "premio", "gana dinero", "casino", "prestamo")
 
     Column(
@@ -86,11 +97,11 @@ fun VerifiedAppStoreScreen(
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                     shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 50.dp)
+                    modifier = Modifier.fillMaxWidth().height(50.dp)
                 ) {
                     Icon(Icons.Rounded.Search, contentDescription = null, modifier = Modifier.size(19.dp))
                     Spacer(modifier = Modifier.width(6.dp))
-                    Text("Buscar en tienda oficial", fontWeight = FontWeight.Bold)
+                    Text("Buscar en tienda oficial", fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
                 if (blockedWarning != null) {
                     Text(blockedWarning!!, color = MalliColors.DangerInk, fontSize = (14f * fontBump).sp, fontWeight = FontWeight.SemiBold)
@@ -106,45 +117,133 @@ fun VerifiedAppStoreScreen(
                 color = MalliColors.Navy
             )
             installedUserApps.forEach { (label, pkg) ->
+                val isPinned = pkg in pinnedPackages
                 Card(
-                    onClick = { onLaunchExternalPackage(pkg, label) },
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
                     border = BorderStroke(1.dp, MalliColors.Border),
                     elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 64.dp)
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                    Column(
+                        modifier = Modifier.fillMaxWidth().padding(12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
-                        RealAppIconBadge(
-                            candidatePackages = listOf(pkg),
-                            fallbackIcon = Icons.Rounded.Apps,
-                            badgeBg = MalliColors.BadgeAppsBg,
-                            badgeFg = MalliColors.BadgeAppsFg,
-                            size = 44.dp
-                        )
-                        Text(
-                            label,
-                            fontSize = (16f * fontBump).sp,
-                            fontWeight = FontWeight.SemiBold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MalliColors.InkMuted,
-                            modifier = Modifier.size(20.dp)
-                        )
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clickable { onLaunchExternalPackage(pkg, label) },
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            RealAppIconBadge(
+                                candidatePackages = listOf(pkg),
+                                fallbackIcon = Icons.Rounded.Apps,
+                                badgeBg = MalliColors.BadgeAppsBg,
+                                badgeFg = MalliColors.BadgeAppsFg,
+                                size = 44.dp
+                            )
+                            Text(
+                                label,
+                                fontSize = (16f * fontBump).sp,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Icon(
+                                Icons.Rounded.ChevronRight,
+                                contentDescription = null,
+                                tint = MalliColors.InkMuted,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+
+                        // Dos botones estrictamente uniformes: mismo ancho (weight 1f) y misma altura (44 dp)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (isPinned) {
+                                Button(
+                                    onClick = { onTogglePinToHome(pkg, label, false) },
+                                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier.weight(1f).height(44.dp)
+                                ) {
+                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("En inicio", fontSize = (13.5f * fontBump).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            } else {
+                                OutlinedButton(
+                                    onClick = { onTogglePinToHome(pkg, label, true) },
+                                    border = BorderStroke(1.2.dp, MalliColors.Navy),
+                                    shape = RoundedCornerShape(10.dp),
+                                    contentPadding = PaddingValues(horizontal = 8.dp),
+                                    modifier = Modifier.weight(1f).height(44.dp)
+                                ) {
+                                    Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(17.dp))
+                                    Spacer(modifier = Modifier.width(4.dp))
+                                    Text("A inicio", fontSize = (13.5f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = { appToUninstall = pkg to label },
+                                border = BorderStroke(1.2.dp, MalliColors.DangerBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = MalliColors.DangerBg),
+                                shape = RoundedCornerShape(10.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp),
+                                modifier = Modifier.weight(1f).height(44.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MalliColors.Crimson, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Desinstalar", fontSize = (13.5f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Crimson, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+
+    val pendingUninstall = appToUninstall
+    if (pendingUninstall != null) {
+        AlertDialog(
+            onDismissRequest = { appToUninstall = null },
+            title = { Text("¿Desinstalar aplicación?", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
+            text = {
+                Text(
+                    "Se abrirá la confirmación del teléfono para quitar ${pendingUninstall.second}.",
+                    fontSize = (15f * fontBump).sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val (pkg, lbl) = pendingUninstall
+                        appToUninstall = null
+                        onUninstallPackage(pkg, lbl)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(44.dp)
+                ) {
+                    Text("Sí, desinstalar", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { appToUninstall = null },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(44.dp)
+                ) {
+                    Text("Cancelar", fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1)
+                }
+            }
+        )
     }
 }
 
@@ -179,7 +278,7 @@ private fun loadInstalledSafeApps(context: Context): List<Pair<String, String>> 
             }
             .distinctBy { it.second }
             .sortedBy { it.first.lowercase() }
-            .take(50)
+            .take(60)
     } catch (_: Exception) {
         emptyList()
     }

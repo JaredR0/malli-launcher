@@ -1,8 +1,10 @@
 package com.agetech.malli
 
 import android.Manifest
+import android.app.ActivityManager
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioManager
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -46,6 +48,7 @@ import com.agetech.malli.data.PersonalAlarmItem
 import com.agetech.malli.data.PilotTelemetryExporter
 import com.agetech.malli.security.DnsShieldVpnService
 import com.agetech.malli.security.MalliGuardianAccessibilityService
+import com.agetech.malli.security.PhishingAnalyzer
 import com.agetech.malli.system.FreeCloudLocatorSync
 import com.agetech.malli.system.MalliInCallService
 import com.agetech.malli.system.MalliOverlayService
@@ -133,6 +136,9 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     private val contactsState = mutableStateOf<List<FamilyContact>>(emptyList())
     private val ownPhoneNumberState = mutableStateOf("")
+    private val pinnedAppsState = mutableStateOf<List<Pair<String, String>>>(emptyList())
+    private val isActivityResumed = mutableStateOf(true)
+    private var lastExternalAppPackage: String? = null
     private val recordsState = mutableStateOf<List<ClinicalRecord>>(emptyList())
     private val eventsState = mutableStateOf<List<CalendarEventItem>>(emptyList())
     private val alarmsState = mutableStateOf<List<PersonalAlarmItem>>(emptyList())
@@ -261,7 +267,15 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
     override fun onResume() {
         super.onResume()
+        isActivityResumed.value = true
         hideFloatingOverlayPill()
+        val prevExt = lastExternalAppPackage
+        lastExternalAppPackage = null
+        if (!prevExt.isNullOrBlank()) {
+            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                resetExternalAppInBackground(prevExt)
+            }, 220L)
+        }
         if (RingtoneGuardian.ensureAudibleRingtone(this)) {
             telemetry.increment("accidental_mutes_prevented")
         }
@@ -276,6 +290,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     }
 
     override fun onPause() {
+        isActivityResumed.value = false
         wakeWordController?.stop()
         super.onPause()
     }
@@ -352,6 +367,9 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
     private fun loadStateFromVault() {
         contactsState.value = repo.getContacts()
         ownPhoneNumberState.value = repo.myOwnPhoneNumber
+        pinnedAppsState.value = repo.getPinnedHomeApps().filter { (pkg, _) ->
+            packageManager.getLaunchIntentForPackage(pkg) != null
+        }
         recordsState.value = repo.getClinicalRecords()
         eventsState.value = repo.getCalendarEvents()
         alarmsState.value = repo.getPersonalAlarms()
@@ -464,12 +482,15 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun showFloatingOverlayPill(isYouTube: Boolean = false) {
+    private fun showFloatingOverlayPill(isYouTube: Boolean = false, targetPackage: String? = null) {
         if (!Settings.canDrawOverlays(this)) return
         try {
             val svc = Intent(this, MalliOverlayService::class.java).apply {
                 action = MalliOverlayService.ACTION_SHOW_HOME_PILL
                 putExtra(MalliOverlayService.EXTRA_IS_YOUTUBE, isYouTube)
+                if (!targetPackage.isNullOrBlank()) {
+                    putExtra(MalliOverlayService.EXTRA_TARGET_PACKAGE, targetPackage)
+                }
             }
             ContextCompat.startForegroundService(this, svc)
         } catch (_: Exception) {
@@ -484,6 +505,36 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             startService(svc)
         } catch (_: Exception) {
+        }
+    }
+
+    /**
+     * Cierra suavemente la app externa en segundo plano cuando el adulto mayor sale de ella,
+     * para que al volver a abrirla inicie siempre en su pantalla principal (y no en un chat viejo).
+     * Respeta cualquier llamada activa de voz o VoIP en curso.
+     */
+    private fun resetExternalAppInBackground(pkg: String) {
+        if (pkg.isBlank() || pkg == packageName) return
+        try {
+            val am = getSystemService(AUDIO_SERVICE) as? AudioManager
+            val mode = am?.mode ?: AudioManager.MODE_NORMAL
+            val inLiveCall = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+            if (!inLiveCall) {
+                val actMgr = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+                actMgr?.killBackgroundProcesses(pkg)
+            }
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun uninstallExternalPackage(packageName: String, friendlyName: String) {
+        pinnedAppsState.value = repo.setPinnedHomeApp(packageName, friendlyName, pinned = false)
+        try {
+            val intent = Intent(Intent.ACTION_DELETE, Uri.parse("package:$packageName"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            startActivity(intent)
+        } catch (_: Exception) {
+            speak("No se pudo abrir la opción para desinstalar $friendlyName.")
         }
     }
 
@@ -504,8 +555,18 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
         }
         if (launch != null) {
-            showFloatingOverlayPill(isYouTube = resolvedPkg == "com.google.android.youtube")
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            // Garantizar arranque limpio desde la pantalla principal de la app (sin quedarse en un chat anterior)
+            resetExternalAppInBackground(resolvedPkg)
+            lastExternalAppPackage = resolvedPkg
+            showFloatingOverlayPill(
+                isYouTube = resolvedPkg == "com.google.android.youtube",
+                targetPackage = resolvedPkg
+            )
+            launch.addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TASK or
+                    Intent.FLAG_ACTIVITY_RESET_TASK_IF_NEEDED
+            )
             try {
                 startActivity(launch)
             } catch (_: Exception) {
@@ -586,16 +647,154 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         }
     }
 
-    private fun openWhatsAppForContact(contact: FamilyContact) {
-        val clean = contact.phone.replace(Regex("[^0-9+]"), "")
-        showFloatingOverlayPill()
-        speak("Abriendo WhatsApp con ${contact.name}.")
-        val intent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$clean"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    private fun findBestContactMatch(rawQuery: String): FamilyContact? {
+        val normQuery = PhishingAnalyzer.normalize(rawQuery).trim()
+        if (normQuery.isBlank()) return null
+        if (contactsState.value.isEmpty() &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            contactsState.value = repo.syncRealDeviceContacts(this)
+        }
+        val list = contactsState.value
+        val exact = list.firstOrNull { PhishingAnalyzer.normalize(it.name) == normQuery }
+        if (exact != null) return exact
+        val starts = list.firstOrNull { PhishingAnalyzer.normalize(it.name).startsWith(normQuery) }
+        if (starts != null) return starts
+        val contains = list.firstOrNull { PhishingAnalyzer.normalize(it.name).contains(normQuery) }
+        if (contains != null) return contains
+        val queryWords = normQuery.split(Regex("\\s+")).filter { it.length >= 3 }
+        if (queryWords.isNotEmpty()) {
+            val byWord = list.firstOrNull { c ->
+                val normName = PhishingAnalyzer.normalize(c.name)
+                queryWords.any { w -> normName.contains(w) }
+            }
+            if (byWord != null) return byWord
+        }
+        return null
+    }
+
+    private fun openWhatsAppForContact(
+        contact: FamilyContact,
+        speakerOn: Boolean = false
+    ) {
+        val rawDigits = contact.phone.replace(Regex("[^0-9]"), "")
+        val waDigits = if (rawDigits.length == 8) "502$rawDigits" else rawDigits
+        if (speakerOn) {
+            speakerState.value = true
+            RingtoneGuardian.setSpeakerphone(this, true)
+        }
+        lastExternalAppPackage = "com.whatsapp"
+        showFloatingOverlayPill(isYouTube = false, targetPackage = "com.whatsapp")
+        speak(
+            if (speakerOn) "Abriendo WhatsApp con ${contact.name} y encendiendo el altavoz."
+            else "Abriendo WhatsApp con ${contact.name}. Ya puedes llamarle o escribirle."
+        )
+        val waIntent = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$waDigits")).apply {
+            setPackage("com.whatsapp")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
         try {
-            startActivity(intent)
+            startActivity(waIntent)
         } catch (_: Exception) {
-            launchExternalAppWithPill("com.whatsapp", "WhatsApp")
+            val fallback = Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/$waDigits"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            try {
+                startActivity(fallback)
+            } catch (_: Exception) {
+                launchExternalAppWithPill("com.whatsapp", "WhatsApp", listOf("com.whatsapp.w4b"))
+            }
+        }
+    }
+
+    private fun openAppByVoiceName(appQuery: String, withSpeaker: Boolean) {
+        val q = PhishingAnalyzer.normalize(appQuery).trim()
+        if (withSpeaker) {
+            speakerState.value = true
+            RingtoneGuardian.setSpeakerphone(this, true)
+        }
+        when {
+            q.contains("whatsapp") || q.contains("wasap") -> {
+                speak(if (withSpeaker) "Activando el altavoz y abriendo WhatsApp." else "Abriendo WhatsApp.")
+                launchExternalAppWithPill("com.whatsapp", "WhatsApp", listOf("com.whatsapp.w4b"))
+            }
+            q.contains("messenger") -> {
+                speak(if (withSpeaker) "Activando el altavoz y abriendo Messenger." else "Abriendo Messenger.")
+                launchExternalAppWithPill("com.facebook.orca", "Messenger", listOf("com.facebook.mlite"))
+            }
+            q.contains("youtube") -> {
+                youtubeQueryState.value = ""
+                currentRouteState.value = "music"
+                speak("Abriendo YouTube.")
+            }
+            q.contains("google") || q.contains("internet") || q.contains("chrome") -> {
+                speak("Abriendo Google.")
+                launchRealGoogleApp()
+            }
+            q.contains("foto") || q.contains("galeria") -> {
+                currentRouteState.value = "photos"
+                speak("Abriendo tus fotos.")
+            }
+            q.contains("camara") -> {
+                currentRouteState.value = "camera"
+                speak("Abriendo la cámara.")
+            }
+            q.contains("telefono") || q.contains("contacto") || q.contains("llamada") -> {
+                currentRouteState.value = "calls"
+                speak("Abriendo tu teléfono y contactos.")
+            }
+            q.contains("mensaje") || q.contains("sms") -> {
+                speak("Abriendo tus mensajes.")
+                launchDefaultSmsAppWithPill()
+            }
+            q.contains("doctor") || q.contains("receta") || q.contains("medicina") -> {
+                currentRouteState.value = "doctor"
+                speak("Abriendo Mi Doctor.")
+            }
+            q.contains("calendario") || q.contains("alarma") || q.contains("reloj") -> {
+                currentRouteState.value = "calendar"
+                speak("Abriendo Calendario y Alarmas.")
+            }
+            q.contains("lupa") -> {
+                currentRouteState.value = "magnifier"
+                speak("Abriendo tu lupa.")
+            }
+            q.contains("bocina") || q.contains("audifono") || q.contains("bluetooth") -> {
+                currentRouteState.value = "speaker"
+                speak("Abriendo Bocina y Audífonos.")
+            }
+            q.contains("contrasena") -> {
+                currentRouteState.value = "passwords"
+                speak("Abriendo tus contraseñas.")
+            }
+            q.contains("aplicacion") || q.contains("tienda") -> {
+                currentRouteState.value = "appstore"
+                speak("Abriendo Aplicaciones.")
+            }
+            q.contains("mapa") || q.contains("ubicacion") || q.contains("donde estoy") -> {
+                currentRouteState.value = "location"
+                speak("Abriendo tu ubicación.")
+            }
+            else -> {
+                // Buscar dinámicamente en TODAS las aplicaciones instaladas en el teléfono
+                val mainIntent = Intent(Intent.ACTION_MAIN, null).apply { addCategory(Intent.CATEGORY_LAUNCHER) }
+                val installed = try {
+                    packageManager.queryIntentActivities(mainIntent, 0)
+                } catch (_: Exception) {
+                    emptyList()
+                }
+                val match = installed.firstOrNull { info ->
+                    val lbl = PhishingAnalyzer.normalize(info.loadLabel(packageManager)?.toString().orEmpty())
+                    lbl.isNotBlank() && (lbl == q || lbl.contains(q) || q.contains(lbl))
+                }
+                if (match != null) {
+                    val pkg = match.activityInfo.packageName
+                    val friendly = match.loadLabel(packageManager)?.toString()?.trim().orEmpty().ifBlank { appQuery }
+                    speak(if (withSpeaker) "Activando altavoz y abriendo $friendly." else "Abriendo $friendly.")
+                    launchExternalAppWithPill(pkg, friendly)
+                } else {
+                    speak("No encontré la aplicación $appQuery instalada en este teléfono.")
+                }
+            }
         }
     }
 
@@ -667,6 +866,42 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 speak(voiceFeedbackText.value)
                 voiceDialogOpen.value = false
             }
+            is VoiceCommandProcessor.CommandAction.OpenHome -> {
+                currentRouteState.value = "home"
+                voiceDialogOpen.value = false
+                speak("Volviendo a la pantalla principal.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenPhone -> {
+                currentRouteState.value = "calls"
+                voiceDialogOpen.value = false
+                speak("Abriendo tu teléfono y contactos.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenDoctor -> {
+                currentRouteState.value = "doctor"
+                voiceDialogOpen.value = false
+                speak("Abriendo Mi Doctor y tus recetas.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenAppStore -> {
+                currentRouteState.value = "appstore"
+                voiceDialogOpen.value = false
+                speak("Abriendo tus aplicaciones.")
+            }
+            is VoiceCommandProcessor.CommandAction.OpenApp -> {
+                voiceDialogOpen.value = false
+                openAppByVoiceName(action.appQuery, action.withSpeaker)
+            }
+            is VoiceCommandProcessor.CommandAction.WhatsAppContact -> {
+                val match = findBestContactMatch(action.queryName)
+                voiceDialogOpen.value = false
+                if (match != null) {
+                    openWhatsAppForContact(match, speakerOn = action.speakerOn)
+                } else if (action.queryName.isNotBlank()) {
+                    speak("No encontré a ${action.queryName} en tus contactos. Abriendo WhatsApp para que lo busques.")
+                    launchExternalAppWithPill("com.whatsapp", "WhatsApp", listOf("com.whatsapp.w4b"))
+                } else {
+                    openAppByVoiceName("whatsapp", action.speakerOn)
+                }
+            }
             is VoiceCommandProcessor.CommandAction.OpenCamera -> {
                 currentRouteState.value = "camera"
                 voiceDialogOpen.value = false
@@ -689,6 +924,11 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             }
             is VoiceCommandProcessor.CommandAction.SearchYouTube -> {
                 voiceDialogOpen.value = false
+                if (action.query.isNotBlank()) {
+                    speak("Buscando ${action.query} en YouTube.")
+                } else {
+                    speak("Abriendo YouTube.")
+                }
                 openYouTubeSearch(action.query)
             }
             is VoiceCommandProcessor.CommandAction.ToggleYouTubeFullscreen -> {
@@ -797,8 +1037,13 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 val msg = if (num.isNotBlank()) {
                     "Tu número propio es: $num"
                 } else {
-                    "Tu chip no mostró el número automáticamente. Puedes anotarlo una sola vez en Llamar y Teléfono."
+                    "Tu chip no mostró el número automáticamente. Puedes anotarlo una sola vez en Teléfono."
                 }
+                voiceFeedbackText.value = msg
+                speak(msg)
+            }
+            is VoiceCommandProcessor.CommandAction.ReadTimeAndDate -> {
+                val msg = "Son las ${formatClockNow()}, hoy es ${formatShortDate()}."
                 voiceFeedbackText.value = msg
                 speak(msg)
             }
@@ -812,20 +1057,25 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                 voiceFeedbackText.value = msg
                 speak(msg)
             }
+            is VoiceCommandProcessor.CommandAction.CallNumber -> {
+                voiceDialogOpen.value = false
+                placePhoneCall(action.digits, "Número ${action.digits}", action.speakerOn)
+            }
             is VoiceCommandProcessor.CommandAction.CallContact -> {
-                val match = contactsState.value.firstOrNull {
-                    action.queryName.isNotBlank() && it.name.lowercase().contains(action.queryName.lowercase())
-                } ?: contactsState.value.firstOrNull()
+                val match = findBestContactMatch(action.queryName)
                 voiceDialogOpen.value = false
                 if (match != null) {
                     if (action.isVideo) {
-                        openWhatsAppForContact(match)
+                        openWhatsAppForContact(match, speakerOn = true)
                     } else {
                         placePhoneCall(match.phone, match.name, action.speakerOn)
                     }
                 } else {
                     currentRouteState.value = "calls"
-                    speak("Elige a quién deseas llamar.")
+                    speak(
+                        if (action.queryName.isNotBlank()) "No encontré a ${action.queryName}. Elige en tu lista a quién llamar."
+                        else "Elige a quién deseas llamar."
+                    )
                 }
             }
             is VoiceCommandProcessor.CommandAction.OpenMagnifier -> {
@@ -862,23 +1112,27 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
         val setupDone by familySetupDoneState
         val seniorDone by seniorOnboardingDoneState
 
-        // Reloj vivo cada 15 segundos
+        // Reloj vivo optimizado para batería: solo corre mientras MALLI está visible en pantalla
         var clockText by remember { mutableStateOf(formatClockNow()) }
         var dayPeriod by remember { mutableStateOf(formatDayPeriod()) }
         var dateLabel by remember { mutableStateOf(formatShortDate()) }
+        val activityVisible by isActivityResumed
 
-        LaunchedEffect(Unit) {
+        LaunchedEffect(activityVisible) {
+            if (!activityVisible) return@LaunchedEffect
             var tick = 0
-            while (true) {
+            while (activityVisible) {
                 clockText = formatClockNow()
                 dayPeriod = formatDayPeriod()
                 dateLabel = formatShortDate()
-                networkUiState.value = NetworkHealthMonitor.evaluate(this@MainLauncherActivity)
-                if (tick % 3 == 0) {
+                if (tick % 2 == 0) {
+                    networkUiState.value = NetworkHealthMonitor.evaluate(this@MainLauncherActivity)
+                }
+                if (tick > 0 && tick % 6 == 0) {
                     FreeCloudLocatorSync.syncIfEnabled(this@MainLauncherActivity, forceNow = false)
                 }
                 tick++
-                delay(15_000L)
+                delay(30_000L)
             }
         }
 
@@ -1128,6 +1382,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 latestRecord = latestRecord,
                                 missedCaller = missedCallerState.value,
                                 habitSuggestion = habitSug,
+                                pinnedApps = pinnedAppsState.value,
                                 onAcceptHabit = { sug ->
                                     when (sug.actionType) {
                                         "call" -> {
@@ -1143,6 +1398,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                     refreshTick.intValue += 1
                                 },
                                 onReturnMissedCall = { number -> placePhoneCall(number, number, true) },
+                                onLaunchExternalPackage = { pkg, lbl -> launchExternalAppWithPill(pkg, lbl) },
                                 onNavigate = { next ->
                                     when (next) {
                                         // Abrir WhatsApp, Messenger, YouTube y SMS directo en 1 toque (sin pantallas puente ni avisos)
@@ -1197,20 +1453,24 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 liveCall = liveCall,
                                 onSaveOwnPhoneNumber = { num ->
                                     repo.myOwnPhoneNumber = num
-                                    ownPhoneNumberState.value = num
+                                    ownPhoneNumberState.value = repo.myOwnPhoneNumber
                                     speak("Número guardado.")
                                 },
                                 onPlacePhoneCall = { p, n, spk -> placePhoneCall(p, n, spk) },
-                                onPlaceWhatsAppVideo = { c -> openWhatsAppForContact(c) },
+                                onPlaceWhatsAppVideo = { c -> openWhatsAppForContact(c, speakerOn = true) },
                                 onSaveNewContact = { n, p ->
                                     val updated = contactsState.value + FamilyContact(UUID.randomUUID().toString(), n, "Guardado", p)
                                     repo.saveContacts(updated)
                                     contactsState.value = updated
                                     speak("Número guardado en tus contactos.")
                                 },
+                                onDeleteContact = { contact ->
+                                    contactsState.value = repo.deleteContact(contact)
+                                    speak("Contacto ${contact.name} eliminado.")
+                                },
                                 onVolumeUp = { volumeState.intValue = RingtoneGuardian.adjustVolume(this@MainLauncherActivity, true) },
                                 onBack = { currentRouteState.value = "home" },
-                                onHelp = { speak("Toca el botón verde Llamar junto a un familiar, o toca Marcar un número nuevo para usar el teclado.") }
+                                onHelp = { speak("Toca el botón verde Llamar junto a un familiar, o toca Marcar un número para usar el teclado.") }
                             )
 
                             "camera" -> SimpleCameraScreen(
@@ -1223,8 +1483,9 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                             "photos" -> PhotosGalleryScreen(
                                 fontBump = fontBump,
+                                onSpeak = { speak(it) },
                                 onBack = { currentRouteState.value = "home" },
-                                onHelp = { speak("Desliza hacia abajo para ver tus fotos, pellizca para agrandarlas y toca Compartir para enviarlas a tu familia.") }
+                                onHelp = { speak("Toca cualquier foto para verla grande, compartirla o borrarla.") }
                             )
 
                             "speaker" -> AudioSpeakerConnectScreen(
@@ -1259,10 +1520,20 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
 
                             "appstore" -> VerifiedAppStoreScreen(
                                 fontBump = fontBump,
+                                pinnedPackages = pinnedAppsState.value.map { it.first }.toSet(),
+                                refreshTick = refreshTick.intValue,
                                 onLaunchExternalPackage = { pkg, lbl -> launchExternalAppWithPill(pkg, lbl) },
+                                onTogglePinToHome = { pkg, lbl, pin ->
+                                    pinnedAppsState.value = repo.setPinnedHomeApp(pkg, lbl, pin)
+                                    speak(
+                                        if (pin) "$lbl se agregó a tu pantalla principal. Búscala tocando Otra página."
+                                        else "$lbl se quitó de tu pantalla principal."
+                                    )
+                                },
+                                onUninstallPackage = { pkg, lbl -> uninstallExternalPackage(pkg, lbl) },
                                 onSpeak = { speak(it) },
                                 onBack = { currentRouteState.value = "home" },
-                                onHelp = { speak("Aquí encuentras aplicaciones seguras y verificadas, además de otras aplicaciones que ya tienes en este teléfono.") }
+                                onHelp = { speak("Toca una aplicación para abrirla, toca A inicio para ponerla en tus páginas principales, o Desinstalar para quitarla.") }
                             )
 
                             "calendar" -> CalendarSimpleScreen(
@@ -1475,21 +1746,41 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         Text("Ejecutar pedido", fontWeight = FontWeight.Bold)
                                     }
                                 }
-                                Text("Pedidos rápidos:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(onClick = { handleVoicePhrase("Malli sube el brillo") }, modifier = Modifier.weight(1f)) {
-                                        Text("☀️ +Brillo", fontSize = 12.sp)
+                                Text("Pedidos rápidos:", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = MalliColors.InkMuted)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { handleVoicePhrase("Malli abre WhatsApp") },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp),
+                                        modifier = Modifier.weight(1f).height(42.dp)
+                                    ) {
+                                        Text("WhatsApp", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    OutlinedButton(onClick = { handleVoicePhrase("Malli sube el volumen") }, modifier = Modifier.weight(1f)) {
-                                        Text("🔊 +Volumen", fontSize = 12.sp)
+                                    OutlinedButton(
+                                        onClick = { handleVoicePhrase("Malli pon el altavoz") },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp),
+                                        modifier = Modifier.weight(1f).height(42.dp)
+                                    ) {
+                                        Text("Altavoz", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
-                                Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    OutlinedButton(onClick = { handleVoicePhrase("Malli toma una foto") }, modifier = Modifier.weight(1f)) {
-                                        Text("📷 Foto", fontSize = 12.sp)
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedButton(
+                                        onClick = { handleVoicePhrase("Malli sube el volumen") },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp),
+                                        modifier = Modifier.weight(1f).height(42.dp)
+                                    ) {
+                                        Text("+ Volumen", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
-                                    OutlinedButton(onClick = { handleVoicePhrase("Malli cual es mi numero") }, modifier = Modifier.weight(1f)) {
-                                        Text("📱 Mi número", fontSize = 12.sp)
+                                    OutlinedButton(
+                                        onClick = { handleVoicePhrase("Malli cual es mi numero") },
+                                        shape = RoundedCornerShape(10.dp),
+                                        contentPadding = PaddingValues(horizontal = 6.dp),
+                                        modifier = Modifier.weight(1f).height(42.dp)
+                                    ) {
+                                        Text("Mi número", fontSize = 12.5.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                     }
                                 }
                             }

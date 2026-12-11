@@ -36,13 +36,13 @@ object RingtoneGuardian {
         }
     }
 
-    /** Extiende el apagado de pantalla a 90 segundos (en vez de 15 s) si tiene WRITE_SETTINGS. */
+    /** Extiende el apagado de pantalla a 60 segundos (equilibrio entre comodidad y batería) si tiene WRITE_SETTINGS. */
     fun extendScreenTimeoutForSeniors(context: Context) {
         if (!Settings.System.canWrite(context)) return
         try {
             val current = Settings.System.getInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 30000)
-            if (current < 90_000) {
-                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 90_000)
+            if (current < 60_000) {
+                Settings.System.putInt(context.contentResolver, Settings.System.SCREEN_OFF_TIMEOUT, 60_000)
             }
         } catch (_: Exception) {
         }
@@ -119,9 +119,14 @@ object RingtoneGuardian {
         // 1. Si hay llamada activa manejada por MalliInCallService, usar ruta nativa Telecom
         MalliInCallService.setSpeakerphone(enable)
 
-        // 2. Respaldo AudioManager compatible Android 8-14
+        // 2. Respaldo AudioManager compatible Android 8-14 (incluyendo llamadas VoIP como WhatsApp/Messenger)
         val am = context.getSystemService(Context.AUDIO_SERVICE) as? AudioManager ?: return
         try {
+            if (enable && am.mode == AudioManager.MODE_NORMAL) {
+                am.mode = AudioManager.MODE_IN_COMMUNICATION
+            } else if (!enable && am.mode == AudioManager.MODE_IN_COMMUNICATION) {
+                am.mode = AudioManager.MODE_NORMAL
+            }
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 if (enable) {
                     val speaker = am.availableCommunicationDevices.firstOrNull {
@@ -131,9 +136,8 @@ object RingtoneGuardian {
                 } else {
                     am.clearCommunicationDevice()
                 }
-            } else {
-                am.isSpeakerphoneOn = enable
             }
+            am.isSpeakerphoneOn = enable
         } catch (_: Exception) {
         }
     }

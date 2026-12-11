@@ -20,6 +20,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.agetech.malli.data.EncryptedVaultRepository
 import com.agetech.malli.data.FamilyContact
 import com.agetech.malli.system.MalliInCallService
 import com.agetech.malli.ui.theme.MalliColors
@@ -28,8 +29,8 @@ import com.agetech.malli.ui.theme.MalliSubScreenHeader
 /**
  * Pantalla de Teléfono y Llamadas profesional (LazyWeb-inspired):
  * - Carga los contactos reales del teléfono automáticamente sin botones manuales extra.
- * - Usa los timbres nativos del teléfono (sin selector de timbres propios del launcher).
- * - Íconos vectoriales redondeados, llamadas directas en 1 toque y teclado numérico amplio.
+ * - Muestra "Mi número" limpio sin prefijo 502 para evitar confusiones.
+ * - Botones estrictamente uniformes (Llamar, Video, Borrar) con confirmación segura al eliminar.
  */
 @Composable
 fun CallsAndInCallScreen(
@@ -41,6 +42,7 @@ fun CallsAndInCallScreen(
     onPlacePhoneCall: (phone: String, name: String, withSpeaker: Boolean) -> Unit,
     onPlaceWhatsAppVideo: (contact: FamilyContact) -> Unit,
     onSaveNewContact: (name: String, phone: String) -> Unit,
+    onDeleteContact: (contact: FamilyContact) -> Unit,
     onVolumeUp: () -> Unit,
     onBack: () -> Unit,
     onHelp: () -> Unit
@@ -48,6 +50,8 @@ fun CallsAndInCallScreen(
     var showDialpad by remember { mutableStateOf(false) }
     var showEditOwnNumber by remember { mutableStateOf(false) }
     var dialNumber by remember { mutableStateOf("") }
+    var contactToDelete by remember { mutableStateOf<FamilyContact?>(null) }
+    val cleanOwnNumber = remember(myOwnNumber) { EncryptedVaultRepository.stripCountryCodeForDisplay(myOwnNumber) }
 
     Column(
         modifier = Modifier
@@ -215,7 +219,7 @@ fun CallsAndInCallScreen(
                         color = MalliColors.InkMuted
                     )
                     Text(
-                        text = myOwnNumber.ifBlank { "Toca Anotar para guardarlo" },
+                        text = cleanOwnNumber.ifBlank { "Toca Anotar para guardarlo" },
                         fontSize = (16.5f * fontBump).sp,
                         fontWeight = FontWeight.Bold,
                         color = MalliColors.Navy,
@@ -227,11 +231,12 @@ fun CallsAndInCallScreen(
                     onClick = { showEditOwnNumber = true },
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF1F8)),
                     shape = RoundedCornerShape(10.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp)
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.height(40.dp)
                 ) {
                     Icon(Icons.Rounded.Edit, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(16.dp))
                     Spacer(modifier = Modifier.width(4.dp))
-                    Text("Anotar", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    Text("Anotar", fontSize = 13.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1)
                 }
             }
         }
@@ -292,9 +297,10 @@ fun CallsAndInCallScreen(
                                     },
                                     shape = RoundedCornerShape(12.dp),
                                     border = BorderStroke(1.dp, MalliColors.Border),
-                                    modifier = Modifier.weight(1f).heightIn(min = 56.dp)
+                                    contentPadding = PaddingValues(horizontal = 4.dp),
+                                    modifier = Modifier.weight(1f).height(54.dp)
                                 ) {
-                                    Text(k, fontSize = if (k == "Borrar") 14.sp else 22.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                                    Text(k, fontSize = if (k == "Borrar") 14.sp else 22.sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1)
                                 }
                             }
                         }
@@ -308,11 +314,12 @@ fun CallsAndInCallScreen(
                             },
                             colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                             shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1f).heightIn(min = 54.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).height(50.dp)
                         ) {
-                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(19.dp))
+                            Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Llamar", fontSize = (16f * fontBump).sp, fontWeight = FontWeight.Bold)
+                            Text("Llamar", fontSize = (15f * fontBump).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                         OutlinedButton(
                             onClick = {
@@ -324,11 +331,12 @@ fun CallsAndInCallScreen(
                             },
                             shape = RoundedCornerShape(12.dp),
                             border = BorderStroke(1.dp, MalliColors.Border),
-                            modifier = Modifier.weight(1f).heightIn(min = 54.dp)
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f).height(50.dp)
                         ) {
-                            Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(19.dp))
+                            Icon(Icons.Rounded.PersonAdd, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text("Guardar", fontSize = (15.5f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                            Text("Guardar", fontSize = (15f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         }
                     }
                 }
@@ -394,26 +402,40 @@ fun CallsAndInCallScreen(
                                 )
                             }
                         }
-                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(
                                 onClick = { onPlacePhoneCall(c.phone, c.name, false) },
                                 colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                                modifier = Modifier.weight(1f).height(46.dp)
                             ) {
-                                Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(19.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Llamar", fontSize = (15.5f * fontBump).sp, fontWeight = FontWeight.Bold)
+                                Icon(Icons.Rounded.Call, contentDescription = null, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Llamar", fontSize = (14f * fontBump).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             OutlinedButton(
                                 onClick = { onPlaceWhatsAppVideo(c) },
                                 border = BorderStroke(1.2.dp, MalliColors.Navy),
                                 shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1f).heightIn(min = 50.dp)
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                                modifier = Modifier.weight(1f).height(46.dp)
                             ) {
-                                Icon(Icons.Rounded.Videocam, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(20.dp))
-                                Spacer(modifier = Modifier.width(6.dp))
-                                Text("Video", fontSize = (15.5f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                                Icon(Icons.Rounded.Videocam, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Video", fontSize = (14f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            OutlinedButton(
+                                onClick = { contactToDelete = c },
+                                border = BorderStroke(1.2.dp, MalliColors.DangerBorder),
+                                colors = ButtonDefaults.outlinedButtonColors(containerColor = MalliColors.DangerBg),
+                                shape = RoundedCornerShape(12.dp),
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                                modifier = Modifier.weight(1f).height(46.dp)
+                            ) {
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MalliColors.Crimson, modifier = Modifier.size(17.dp))
+                                Spacer(modifier = Modifier.width(4.dp))
+                                Text("Borrar", fontSize = (14f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Crimson, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }
@@ -422,15 +444,52 @@ fun CallsAndInCallScreen(
         }
     }
 
+    val pendingDelete = contactToDelete
+    if (pendingDelete != null) {
+        AlertDialog(
+            onDismissRequest = { contactToDelete = null },
+            title = { Text("¿Eliminar contacto?", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
+            text = {
+                Text(
+                    "Se quitará a ${pendingDelete.name} (${pendingDelete.phone}) de tu lista de contactos en MALLI.",
+                    fontSize = (15f * fontBump).sp,
+                    color = MalliColors.Ink
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        onDeleteContact(pendingDelete)
+                        contactToDelete = null
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(44.dp)
+                ) {
+                    Text("Sí, eliminar", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { contactToDelete = null },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(44.dp)
+                ) {
+                    Text("Cancelar", fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1)
+                }
+            }
+        )
+    }
+
     if (showEditOwnNumber) {
-        var editedNumber by remember(myOwnNumber) { mutableStateOf(myOwnNumber) }
+        var editedNumber by remember(cleanOwnNumber) { mutableStateOf(cleanOwnNumber) }
         AlertDialog(
             onDismissRequest = { showEditOwnNumber = false },
             title = { Text("Anotar mi número", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(
-                        "Anótalo una sola vez para tenerlo siempre a la vista:",
+                        "Anótalo una sola vez (solo tu número local, sin 502) para tenerlo siempre a la vista:",
                         fontSize = 14.sp,
                         color = MalliColors.InkMuted
                     )
@@ -446,17 +505,23 @@ fun CallsAndInCallScreen(
             confirmButton = {
                 Button(
                     onClick = {
-                        onSaveOwnPhoneNumber(editedNumber.trim())
+                        onSaveOwnPhoneNumber(EncryptedVaultRepository.stripCountryCodeForDisplay(editedNumber))
                         showEditOwnNumber = false
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal)
+                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(44.dp)
                 ) {
-                    Text("Guardar", fontWeight = FontWeight.Bold)
+                    Text("Guardar", fontWeight = FontWeight.Bold, maxLines = 1)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showEditOwnNumber = false }) {
-                    Text("Cancelar")
+                OutlinedButton(
+                    onClick = { showEditOwnNumber = false },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(44.dp)
+                ) {
+                    Text("Cancelar", fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1)
                 }
             }
         )

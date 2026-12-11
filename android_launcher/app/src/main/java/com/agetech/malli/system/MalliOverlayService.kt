@@ -1,5 +1,6 @@
 package com.agetech.malli.system
 
+import android.app.ActivityManager
 import android.app.Notification
 import android.app.Service
 import android.content.Intent
@@ -56,6 +57,7 @@ class MalliOverlayService : Service() {
 
         const val EXTRA_APP_NAME = "extra_app_name"
         const val EXTRA_IS_YOUTUBE = "extra_is_youtube"
+        const val EXTRA_TARGET_PACKAGE = "extra_target_package"
         const val EXTRA_CALLER_NAME = "extra_caller_name"
         const val EXTRA_CALLER_KNOWN = "extra_caller_known"
 
@@ -66,6 +68,7 @@ class MalliOverlayService : Service() {
     private var pillView: View? = null
     private var storyGuardView: View? = null
     private var incomingCallView: View? = null
+    private var activeExternalPackage: String? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -73,27 +76,41 @@ class MalliOverlayService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        startForegroundSafely()
-        if (!Settings.canDrawOverlays(this)) return START_NOT_STICKY
+        if (!Settings.canDrawOverlays(this)) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
 
         when (intent?.action) {
-            ACTION_HIDE_HOME_PILL -> removePill()
+            ACTION_HIDE_HOME_PILL -> {
+                removePill()
+                stopServiceIfIdle()
+                return START_NOT_STICKY
+            }
             ACTION_SHOW_STORY_GUARD -> {
+                startForegroundSafely()
                 val appName = intent.getStringExtra(EXTRA_APP_NAME) ?: "esta aplicación"
                 showStoryGuardOverlay(appName)
             }
             ACTION_SHOW_INCOMING_CALL_OVERLAY -> {
+                startForegroundSafely()
                 val caller = intent.getStringExtra(EXTRA_CALLER_NAME) ?: "Llamada entrante"
                 val known = intent.getBooleanExtra(EXTRA_CALLER_KNOWN, false)
                 showIncomingCallFullscreenOverlay(caller, known)
             }
-            ACTION_HIDE_INCOMING_CALL_OVERLAY -> removeIncomingCallOverlay()
+            ACTION_HIDE_INCOMING_CALL_OVERLAY -> {
+                removeIncomingCallOverlay()
+                stopServiceIfIdle()
+                return START_NOT_STICKY
+            }
             else -> {
+                startForegroundSafely()
                 val isYouTube = intent?.getBooleanExtra(EXTRA_IS_YOUTUBE, false) == true
+                activeExternalPackage = intent?.getStringExtra(EXTRA_TARGET_PACKAGE)
                 showFloatingHomePill(isYouTube)
             }
         }
-        return START_STICKY
+        return START_NOT_STICKY
     }
 
     private fun startForegroundSafely() {
@@ -144,6 +161,8 @@ class MalliOverlayService : Service() {
         }
 
         removePill()
+        val pkgToReset = activeExternalPackage
+        activeExternalPackage = null
         val delayMs = if (fromYouTube) 170L else 0L
         mainHandler.postDelayed({
             val homeIntent = Intent(this@MalliOverlayService, MainLauncherActivity::class.java).apply {
@@ -158,6 +177,23 @@ class MalliOverlayService : Service() {
             } catch (_: Exception) {
             }
 
+            // Cerrar la app externa en segundo plano para que al volver a abrirla inicie siempre desde su inicio
+            // (respetando si hay una llamada activa en curso).
+            if (!pkgToReset.isNullOrBlank() && pkgToReset != packageName) {
+                mainHandler.postDelayed({
+                    try {
+                        val mode = am?.mode ?: AudioManager.MODE_NORMAL
+                        val inLiveCall = mode == AudioManager.MODE_IN_CALL || mode == AudioManager.MODE_IN_COMMUNICATION
+                        if (!inLiveCall) {
+                            val actMgr = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
+                            actMgr?.killBackgroundProcesses(pkgToReset)
+                        }
+                    } catch (_: Exception) {
+                    }
+                    stopServiceIfIdle()
+                }, 320L)
+            }
+
             if (fromYouTube) {
                 mainHandler.postDelayed({
                     MalliGuardianAccessibilityService.dismissYouTubePipIfPresent()
@@ -167,11 +203,17 @@ class MalliOverlayService : Service() {
                         } catch (_: Exception) {
                         }
                     }
+                    stopServiceIfIdle()
                 }, 420L)
-            } else if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
-                try {
-                    am?.abandonAudioFocusRequest(focusRequest)
-                } catch (_: Exception) {
+            } else {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && focusRequest != null) {
+                    try {
+                        am?.abandonAudioFocusRequest(focusRequest)
+                    } catch (_: Exception) {
+                    }
+                }
+                if (pkgToReset.isNullOrBlank()) {
+                    stopServiceIfIdle()
                 }
             }
         }, delayMs)
@@ -512,6 +554,22 @@ class MalliOverlayService : Service() {
             try { windowManager?.removeView(it) } catch (_: Exception) {}
         }
         storyGuardView = null
+    }
+
+    /** Detiene el servicio en primer plano en cuanto no queda ninguna ventana flotante visible (ahorro de batería). */
+    private fun stopServiceIfIdle() {
+        if (pillView == null && storyGuardView == null && incomingCallView == null) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                    stopForeground(STOP_FOREGROUND_REMOVE)
+                } else {
+                    @Suppress("DEPRECATION")
+                    stopForeground(true)
+                }
+            } catch (_: Exception) {
+            }
+            stopSelf()
+        }
     }
 
     override fun onDestroy() {

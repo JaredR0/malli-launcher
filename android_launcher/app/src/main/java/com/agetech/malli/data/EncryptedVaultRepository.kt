@@ -55,15 +55,22 @@ class EncryptedVaultRepository(context: Context) {
     var myOwnPhoneNumber: String
         get() {
             val saved = prefs.getString("own_phone", "")?.trim().orEmpty()
-            if (saved.isNotBlank() && !saved.startsWith("Configurar")) return saved
+            if (saved.isNotBlank() && !saved.startsWith("Configurar")) {
+                val clean = stripCountryCodeForDisplay(saved)
+                if (clean != saved) {
+                    prefs.edit().putString("own_phone", clean).apply()
+                }
+                return clean
+            }
             val fromSim = readSimPhoneNumber(appContext)
             if (!fromSim.isNullOrBlank()) {
-                prefs.edit().putString("own_phone", fromSim).apply()
-                return fromSim
+                val clean = stripCountryCodeForDisplay(fromSim)
+                prefs.edit().putString("own_phone", clean).apply()
+                return clean
             }
             return ""
         }
-        set(v) = prefs.edit().putString("own_phone", v.trim()).apply()
+        set(v) = prefs.edit().putString("own_phone", stripCountryCodeForDisplay(v)).apply()
 
     var homeAddressLabel: String
         get() = prefs.getString("home_address", "") ?: ""
@@ -192,6 +199,56 @@ class EncryptedVaultRepository(context: Context) {
         prefs.edit().putString("family_contacts_v1", arr.toString()).apply()
     }
 
+    /** Elimina un contacto de MALLI y evita que vuelva a reaparecer en futuras sincronizaciones automáticas. */
+    fun deleteContact(contact: FamilyContact): List<FamilyContact> {
+        val normKey = contact.phone.replace(Regex("[^0-9]"), "").takeLast(8)
+        if (normKey.length >= 7) {
+            val hidden = getDeletedContactKeys().toMutableSet()
+            hidden.add(normKey)
+            prefs.edit().putStringSet("deleted_contact_phones_v1", hidden).apply()
+        }
+        val remaining = getContacts().filterNot { c ->
+            c.id == contact.id || (normKey.length >= 7 && c.phone.replace(Regex("[^0-9]"), "").takeLast(8) == normKey)
+        }
+        saveContacts(remaining)
+        return remaining
+    }
+
+    private fun getDeletedContactKeys(): Set<String> =
+        prefs.getStringSet("deleted_contact_phones_v1", emptySet()) ?: emptySet()
+
+    // ---- Aplicaciones fijadas por el usuario en páginas adicionales de Inicio ----
+    fun getPinnedHomeApps(): List<Pair<String, String>> {
+        val raw = prefs.getString("pinned_home_apps_v1", null) ?: return emptyList()
+        return try {
+            val arr = JSONArray(raw)
+            (0 until arr.length()).mapNotNull {
+                val o = arr.getJSONObject(it)
+                val pkg = o.optString("pkg").trim()
+                val label = o.optString("label").trim()
+                if (pkg.isNotBlank() && label.isNotBlank()) pkg to label else null
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    fun setPinnedHomeApp(packageName: String, label: String, pinned: Boolean): List<Pair<String, String>> {
+        val current = getPinnedHomeApps().filterNot { it.first == packageName }.toMutableList()
+        if (pinned && packageName.isNotBlank()) {
+            current.add(packageName to label.ifBlank { packageName })
+        }
+        val arr = JSONArray()
+        current.forEach { (pkg, lbl) ->
+            arr.put(JSONObject().apply {
+                put("pkg", pkg)
+                put("label", lbl)
+            })
+        }
+        prefs.edit().putString("pinned_home_apps_v1", arr.toString()).apply()
+        return current
+    }
+
     /** Importa contactos reales del teléfono (favoritos primero) cuando existe permiso READ_CONTACTS. */
     fun syncRealDeviceContacts(context: Context): List<FamilyContact> {
         val granted = ContextCompat.checkSelfPermission(
@@ -200,6 +257,7 @@ class EncryptedVaultRepository(context: Context) {
         ) == PackageManager.PERMISSION_GRANTED
         if (!granted) return getContacts()
 
+        val hiddenKeys = getDeletedContactKeys()
         val imported = mutableListOf<FamilyContact>()
         val seenPhones = HashSet<String>()
         try {
@@ -224,7 +282,8 @@ class EncryptedVaultRepository(context: Context) {
                     val name = if (nameCol >= 0) cursor.getString(nameCol)?.trim().orEmpty() else ""
                     val rawNum = if (numCol >= 0) cursor.getString(numCol)?.trim().orEmpty() else ""
                     val cleanKey = rawNum.replace(Regex("[^0-9+]"), "")
-                    if (name.isBlank() || cleanKey.length < 7 || !seenPhones.add(cleanKey)) continue
+                    val last8 = rawNum.replace(Regex("[^0-9]"), "").takeLast(8)
+                    if (name.isBlank() || cleanKey.length < 7 || last8 in hiddenKeys || !seenPhones.add(cleanKey)) continue
                     val starred = if (starCol >= 0) cursor.getInt(starCol) == 1 else false
                     val cid = if (idCol >= 0) cursor.getString(idCol) ?: cleanKey else cleanKey
                     imported.add(
@@ -242,7 +301,9 @@ class EncryptedVaultRepository(context: Context) {
 
         if (imported.isNotEmpty()) {
             val existingManual = getContacts().filter { !it.id.startsWith("dev_") }
-            val merged = (existingManual + imported).distinctBy { it.phone.replace(Regex("[^0-9]"), "").takeLast(8) }
+            val merged = (existingManual + imported)
+                .filterNot { it.phone.replace(Regex("[^0-9]"), "").takeLast(8) in hiddenKeys }
+                .distinctBy { it.phone.replace(Regex("[^0-9]"), "").takeLast(8) }
             saveContacts(merged)
             return merged
         }
@@ -424,4 +485,27 @@ class EncryptedVaultRepository(context: Context) {
     fun putInt(key: String, value: Int) = prefs.edit().putInt(key, value).apply()
     fun getString(key: String, default: String = ""): String = prefs.getString(key, default) ?: default
     fun putString(key: String, value: String) = prefs.edit().putString(key, value).apply()
+
+    companion object {
+        /**
+         * Quita el código de país (ej. +502, 00502, 502) para mostrar únicamente el número
+         * local limpio que el adulto mayor reconoce fácilmente (ej. "5544 3322").
+         */
+        fun stripCountryCodeForDisplay(raw: String): String {
+            val trimmed = raw.trim()
+            if (trimmed.isBlank()) return ""
+            val digits = trimmed.replace(Regex("[^0-9]"), "")
+            val localDigits = when {
+                digits.startsWith("00502") && digits.length == 13 -> digits.removePrefix("00502")
+                digits.startsWith("502") && digits.length == 11 -> digits.removePrefix("502")
+                trimmed.startsWith("+") && digits.length > 10 -> digits.takeLast(8)
+                else -> digits
+            }
+            return when (localDigits.length) {
+                8 -> "${localDigits.substring(0, 4)} ${localDigits.substring(4)}"
+                10 -> "${localDigits.substring(0, 3)} ${localDigits.substring(3, 6)} ${localDigits.substring(6)}"
+                else -> localDigits.ifBlank { trimmed }
+            }
+        }
+    }
 }

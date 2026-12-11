@@ -1,13 +1,19 @@
 package com.agetech.malli.ui
 
+import android.app.Activity
+import android.app.RecoverableSecurityException
 import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
+import android.os.Build
 import android.provider.MediaStore
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.IntentSenderRequest
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -18,6 +24,12 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ChevronLeft
+import androidx.compose.material.icons.rounded.ChevronRight
+import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -30,29 +42,97 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.agetech.malli.ui.theme.MalliColors
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
- * Galería "Fotos" limpia y práctica:
- * 1. Vista previa en cuadrícula (2 columnas) con desplazamiento vertical 100% libre y fluido
- *    (sin avisos estorbosos ni gestos que traben el scroll).
- * 2. Al tocar cualquier foto, se abre a PANTALLA COMPLETA (sin recortes) donde sí se puede
- *    pellizcar para agrandar/mover, avanzar/retroceder entre fotos y compartir por WhatsApp o Messenger.
+ * Galería "Fotos" limpia, profesional y práctica:
+ * 1. Vista previa en cuadrícula (2 columnas) con desplazamiento vertical fluido.
+ * 2. Al tocar cualquier foto, se abre a pantalla completa con zoom por pellizco,
+ *    botones uniformes para Enviar, Borrar, Anterior y Siguiente.
+ * 3. Borrado real compatible con Android 8 a Android 14+ (MediaStore.createDeleteRequest).
  */
 @Composable
 fun PhotosGalleryScreen(
     fontBump: Float,
+    onSpeak: (String) -> Unit,
     onBack: () -> Unit,
     onHelp: () -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var photoUris by remember { mutableStateOf<List<Pair<Uri, String>>>(emptyList()) }
     var selectedIndex by remember { mutableStateOf<Int?>(null) }
     var sharingUri by remember { mutableStateOf<Uri?>(null) }
+    var confirmDeleteUri by remember { mutableStateOf<Uri?>(null) }
+    var pendingDeleteUriForOs by remember { mutableStateOf<Uri?>(null) }
+
+    fun reloadPhotosAfterDelete(deletedUri: Uri?) {
+        scope.launch {
+            val updated = withContext(Dispatchers.IO) { queryRecentPhotos(context) }
+            photoUris = updated
+            if (deletedUri != null) {
+                val cur = selectedIndex
+                selectedIndex = when {
+                    updated.isEmpty() -> null
+                    cur == null -> null
+                    cur >= updated.size -> updated.lastIndex
+                    else -> cur
+                }
+                onSpeak("Foto eliminada.")
+            }
+        }
+    }
+
+    val deletePermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartIntentSenderForResult()
+    ) { res ->
+        val uri = pendingDeleteUriForOs
+        pendingDeleteUriForOs = null
+        if (res.resultCode == Activity.RESULT_OK && uri != null) {
+            // En Android 10 (RecoverableSecurityException) hay que reintentar el delete tras conceder permiso
+            if (Build.VERSION.SDK_INT == Build.VERSION_CODES.Q) {
+                try {
+                    context.contentResolver.delete(uri, null, null)
+                } catch (_: Exception) {
+                }
+            }
+            reloadPhotosAfterDelete(uri)
+        }
+    }
+
+    fun requestDeletePhoto(uri: Uri) {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                val pendingIntent = MediaStore.createDeleteRequest(context.contentResolver, listOf(uri))
+                pendingDeleteUriForOs = uri
+                deletePermissionLauncher.launch(IntentSenderRequest.Builder(pendingIntent.intentSender).build())
+                return
+            }
+            val deleted = context.contentResolver.delete(uri, null, null)
+            if (deleted > 0) {
+                reloadPhotosAfterDelete(uri)
+            } else {
+                onSpeak("No se pudo borrar esta foto.")
+            }
+        } catch (sec: SecurityException) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && sec is RecoverableSecurityException) {
+                pendingDeleteUriForOs = uri
+                deletePermissionLauncher.launch(
+                    IntentSenderRequest.Builder(sec.userAction.actionIntent.intentSender).build()
+                )
+            } else {
+                onSpeak("No se pudo borrar esta foto por permisos del teléfono.")
+            }
+        } catch (_: Exception) {
+            onSpeak("No se pudo borrar esta foto.")
+        }
+    }
 
     LaunchedEffect(Unit) {
         photoUris = withContext(Dispatchers.IO) { queryRecentPhotos(context) }
@@ -71,6 +151,14 @@ fun PhotosGalleryScreen(
             onPrev = if (activeIdx > 0) ({ selectedIndex = activeIdx - 1 }) else null,
             onNext = if (activeIdx < photoUris.lastIndex) ({ selectedIndex = activeIdx + 1 }) else null,
             onShare = { sharingUri = uri },
+            onDelete = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    // Android 11+ ya muestra su propio diálogo de confirmación oficial
+                    requestDeletePhoto(uri)
+                } else {
+                    confirmDeleteUri = uri
+                }
+            },
             onClose = { selectedIndex = null }
         )
     } else {
@@ -80,7 +168,6 @@ fun PhotosGalleryScreen(
                 .padding(horizontal = 12.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
-            // Barra compacta superior para aprovechar toda la pantalla en las fotos
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -89,17 +176,20 @@ fun PhotosGalleryScreen(
                 OutlinedButton(
                     onClick = onBack,
                     shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.5.dp, MalliColors.Navy),
-                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    modifier = Modifier.heightIn(min = 46.dp)
+                    border = BorderStroke(1.2.dp, MalliColors.Navy),
+                    contentPadding = PaddingValues(horizontal = 12.dp),
+                    modifier = Modifier.height(44.dp)
                 ) {
-                    Text("← Inicio", fontSize = (15f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy)
+                    Icon(Icons.Rounded.ArrowBack, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Inicio", fontSize = (14.5f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1)
                 }
                 Text(
                     "Fotos",
                     fontSize = (20f * fontBump).sp,
                     fontWeight = FontWeight.Bold,
                     color = MalliColors.Navy,
+                    maxLines = 1,
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -107,8 +197,8 @@ fun PhotosGalleryScreen(
             if (photoUris.isEmpty()) {
                 Card(
                     colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.5.dp, MalliColors.Border),
-                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, MalliColors.Border),
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
@@ -136,10 +226,41 @@ fun PhotosGalleryScreen(
         }
     }
 
+    if (confirmDeleteUri != null) {
+        AlertDialog(
+            onDismissRequest = { confirmDeleteUri = null },
+            title = { Text("¿Borrar esta foto?", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
+            text = { Text("La foto se eliminará de tu teléfono.", fontSize = (15f * fontBump).sp) },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        val u = confirmDeleteUri!!
+                        confirmDeleteUri = null
+                        requestDeletePhoto(u)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(44.dp)
+                ) {
+                    Text("Sí, borrar", fontWeight = FontWeight.Bold, maxLines = 1)
+                }
+            },
+            dismissButton = {
+                OutlinedButton(
+                    onClick = { confirmDeleteUri = null },
+                    shape = RoundedCornerShape(10.dp),
+                    modifier = Modifier.height(44.dp)
+                ) {
+                    Text("Cancelar", fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1)
+                }
+            }
+        )
+    }
+
     if (sharingUri != null) {
         AlertDialog(
             onDismissRequest = { sharingUri = null },
-            title = { Text("📤 ¿Enviar esta foto?", fontWeight = FontWeight.Bold) },
+            title = { Text("¿Enviar esta foto?", fontWeight = FontWeight.Bold, color = MalliColors.Navy) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Button(
@@ -149,9 +270,9 @@ fun PhotosGalleryScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
                     ) {
-                        Text("💬 Enviar por WhatsApp", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("Enviar por WhatsApp", fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                     Button(
                         onClick = {
@@ -160,9 +281,9 @@ fun PhotosGalleryScreen(
                         },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
                         shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
+                        modifier = Modifier.fillMaxWidth().height(50.dp)
                     ) {
-                        Text("✉️ Enviar por Messenger", fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                        Text("Enviar por Messenger", fontSize = 16.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             },
@@ -187,7 +308,7 @@ private fun PhotoThumbnailTile(
     }
 
     Card(
-        shape = RoundedCornerShape(12.dp),
+        shape = RoundedCornerShape(14.dp),
         border = BorderStroke(1.dp, MalliColors.Border),
         colors = CardDefaults.cardColors(containerColor = Color(0xFFE9EFF5)),
         modifier = Modifier
@@ -220,6 +341,7 @@ private fun FullscreenPhotoViewer(
     onPrev: (() -> Unit)?,
     onNext: (() -> Unit)?,
     onShare: () -> Unit,
+    onDelete: () -> Unit,
     onClose: () -> Unit
 ) {
     val context = LocalContext.current
@@ -236,7 +358,7 @@ private fun FullscreenPhotoViewer(
             .fillMaxSize()
             .background(Color.Black)
     ) {
-        // Barra superior en pantalla completa
+        // Barra superior uniforme (Fotos | 1 / N)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -249,27 +371,21 @@ private fun FullscreenPhotoViewer(
                 onClick = onClose,
                 colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                 shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
+                contentPadding = PaddingValues(horizontal = 12.dp),
+                modifier = Modifier.height(44.dp)
             ) {
-                Text("⬅️ Fotos", fontSize = (15f * fontBump).sp, fontWeight = FontWeight.Bold)
+                Icon(Icons.Rounded.ArrowBack, contentDescription = null, modifier = Modifier.size(18.dp))
+                Spacer(modifier = Modifier.width(4.dp))
+                Text("Fotos", fontSize = (14.5f * fontBump).sp, fontWeight = FontWeight.Bold, maxLines = 1)
             }
             Text(
                 "${index + 1} / $total",
                 color = Color.White,
                 fontSize = (15f * fontBump).sp,
                 fontWeight = FontWeight.Bold,
+                maxLines = 1,
                 modifier = Modifier.weight(1f)
             )
-            Button(
-                onClick = onShare,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF254A7C)),
-                shape = RoundedCornerShape(10.dp),
-                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                modifier = Modifier.heightIn(min = 44.dp)
-            ) {
-                Text("📤 Enviar", fontSize = (15f * fontBump).sp, fontWeight = FontWeight.Bold)
-            }
         }
 
         // Imagen completa con pellizco y arrastre suave
@@ -312,41 +428,91 @@ private fun FullscreenPhotoViewer(
             }
         }
 
-        // Botones grandes Anterior / Siguiente para pasar fotos sin dificultad
-        Row(
+        // Acciones uniformes abajo: Enviar / Borrar + Anterior / Siguiente (todos idéntica altura y ancho)
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(Color(0xFF0F172A))
                 .padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            OutlinedButton(
-                onClick = { onPrev?.invoke() },
-                enabled = onPrev != null,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = if (onPrev != null) 0.7f else 0.25f)),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    "◀ Anterior",
-                    color = if (onPrev != null) Color.White else Color.White.copy(alpha = 0.35f),
-                    fontSize = (15f * fontBump).sp,
-                    fontWeight = FontWeight.Bold
-                )
+                Button(
+                    onClick = onShare,
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF254A7C)),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Enviar", fontSize = (14.5f * fontBump).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Button(
+                    onClick = onDelete,
+                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Crimson),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(Icons.Rounded.DeleteOutline, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(6.dp))
+                    Text("Borrar", fontSize = (14.5f * fontBump).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
-            OutlinedButton(
-                onClick = { onNext?.invoke() },
-                enabled = onNext != null,
-                border = BorderStroke(1.dp, Color.White.copy(alpha = if (onNext != null) 0.7f else 0.25f)),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Text(
-                    "Siguiente ▶",
-                    color = if (onNext != null) Color.White else Color.White.copy(alpha = 0.35f),
-                    fontSize = (15f * fontBump).sp,
-                    fontWeight = FontWeight.Bold
-                )
+                OutlinedButton(
+                    onClick = { onPrev?.invoke() },
+                    enabled = onPrev != null,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = if (onPrev != null) 0.7f else 0.25f)),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.ChevronLeft,
+                        contentDescription = null,
+                        tint = if (onPrev != null) Color.White else Color.White.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        "Anterior",
+                        color = if (onPrev != null) Color.White else Color.White.copy(alpha = 0.35f),
+                        fontSize = (14.5f * fontBump).sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                OutlinedButton(
+                    onClick = { onNext?.invoke() },
+                    enabled = onNext != null,
+                    border = BorderStroke(1.dp, Color.White.copy(alpha = if (onNext != null) 0.7f else 0.25f)),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp),
+                    modifier = Modifier.weight(1f).height(46.dp)
+                ) {
+                    Text(
+                        "Siguiente",
+                        color = if (onNext != null) Color.White else Color.White.copy(alpha = 0.35f),
+                        fontSize = (14.5f * fontBump).sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Icon(
+                        Icons.Rounded.ChevronRight,
+                        contentDescription = null,
+                        tint = if (onNext != null) Color.White else Color.White.copy(alpha = 0.35f),
+                        modifier = Modifier.size(20.dp)
+                    )
+                }
             }
         }
     }
