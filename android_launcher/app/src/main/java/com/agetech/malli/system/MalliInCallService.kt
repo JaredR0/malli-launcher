@@ -112,8 +112,6 @@ class MalliInCallService : InCallService() {
 
         if (st == Call.STATE_RINGING) {
             val repo = EncryptedVaultRepository(applicationContext)
-            MalliRingtonePlayer.startRinging(applicationContext, repo.selectedRingtoneId)
-
             val rawNumber = call.details?.handle?.schemeSpecificPart ?: "Número desconocido"
             val matched = repo.getContacts().firstOrNull {
                 it.phone.length >= 7 && rawNumber.endsWith(it.phone.takeLast(7))

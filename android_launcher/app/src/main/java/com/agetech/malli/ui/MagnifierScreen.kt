@@ -85,7 +85,7 @@ fun MagnifierScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        MalliSubScreenHeader("🔍 Lupa con Luz", fontBump, onBack, onHelp)
+        MalliSubScreenHeader("Lupa con Luz", fontBump, onBack, onHelp)
 
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

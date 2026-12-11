@@ -81,7 +81,7 @@ fun CalendarSimpleScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        MalliSubScreenHeader("📅 Calendario, Alarmas y Reloj", fontBump, onBack, onHelp)
+        MalliSubScreenHeader("Calendario y Alarmas", fontBump, onBack, onHelp)
 
         // 1. Mis Alarmas personales
         Card(

@@ -97,7 +97,7 @@ fun DoctorModuleScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        MalliSubScreenHeader("🩺 Mi Doctor y Recetas", fontBump, onBack, onHelp)
+        MalliSubScreenHeader("Mi Doctor y Recetas", fontBump, onBack, onHelp)
 
         // Resumen de recetas activas
         if (records.isEmpty()) {

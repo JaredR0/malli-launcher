@@ -54,7 +54,7 @@ fun PasswordVaultScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        MalliSubScreenHeader("🔑 Mis Contraseñas Guardadas", fontBump, onBack, onHelp)
+        MalliSubScreenHeader("Mis Contraseñas", fontBump, onBack, onHelp)
 
         if (!unlocked) {
             Card(

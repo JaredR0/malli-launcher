@@ -22,6 +22,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.Mic
+import androidx.compose.material.icons.rounded.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -263,9 +266,7 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
             telemetry.increment("accidental_mutes_prevented")
         }
         RingtoneGuardian.extendScreenTimeoutForSeniors(this)
-        if (contactsState.value.isEmpty() &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
-        ) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
             repo.syncRealDeviceContacts(this)
         }
         loadStateFromVault()
@@ -1019,11 +1020,19 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         shape = RoundedCornerShape(12.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
                                     ) {
+                                        val wifiTint = if (netState.status == NetworkHealthMonitor.Status.WIFI_GOOD ||
+                                            netState.status == NetworkHealthMonitor.Status.MOBILE_DATA
+                                        ) Color.White else MalliColors.WarnInk
+                                        Icon(
+                                            Icons.Rounded.Wifi,
+                                            contentDescription = null,
+                                            tint = wifiTint,
+                                            modifier = Modifier.size(16.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(5.dp))
                                         Text(
-                                            "📶 ${netState.pillLabel}",
-                                            color = if (netState.status == NetworkHealthMonitor.Status.WIFI_GOOD ||
-                                                netState.status == NetworkHealthMonitor.Status.MOBILE_DATA
-                                            ) Color.White else MalliColors.WarnInk,
+                                            netState.pillLabel,
+                                            color = wifiTint,
                                             fontSize = 12.5.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -1084,16 +1093,23 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                             }
                                         },
                                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Navy),
-                                        shape = RoundedCornerShape(14.dp),
-                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
-                                        modifier = Modifier.fillMaxWidth().heightIn(min = 56.dp)
+                                        shape = RoundedCornerShape(16.dp),
+                                        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                                        modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)
                                     ) {
+                                        Icon(
+                                            Icons.Rounded.Mic,
+                                            contentDescription = null,
+                                            tint = Color.White,
+                                            modifier = Modifier.size(22.dp)
+                                        )
+                                        Spacer(modifier = Modifier.width(8.dp))
                                         Text(
-                                            "🎙️ Di \"Malli\"",
-                                            fontSize = (18f * fontBump).sp,
+                                            "Hablar con MALLI",
+                                            fontSize = (17.5f * fontBump).sp,
                                             fontWeight = FontWeight.Bold,
                                             textAlign = TextAlign.Center,
-                                            maxLines = 2
+                                            maxLines = 1
                                         )
                                     }
                                 }
@@ -1140,6 +1156,13 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                         "sms_bridge" -> launchDefaultSmsAppWithPill()
                                         else -> {
                                             when (next) {
+                                                "calls" -> {
+                                                    if (ContextCompat.checkSelfPermission(this@MainLauncherActivity, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED) {
+                                                        contactsState.value = repo.syncRealDeviceContacts(this@MainLauncherActivity)
+                                                    } else {
+                                                        ensureFeaturePermission(Manifest.permission.READ_CONTACTS)
+                                                    }
+                                                }
                                                 "camera", "magnifier" -> ensureFeaturePermission(Manifest.permission.CAMERA)
                                                 "photos" -> ensureFeaturePermission(
                                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1172,16 +1195,6 @@ class MainLauncherActivity : ComponentActivity(), TextToSpeech.OnInitListener {
                                 myOwnNumber = ownPhoneNumberState.value,
                                 contacts = contactsState.value,
                                 liveCall = liveCall,
-                                selectedRingtoneId = selectedRingtoneState.value,
-                                onSelectRingtone = { id ->
-                                    repo.selectedRingtoneId = id
-                                    selectedRingtoneState.value = id
-                                    speak("Sonido del timbre guardado.")
-                                },
-                                onPreviewRingtone = { id ->
-                                    MalliRingtonePlayer.previewOnce(this@MainLauncherActivity, id)
-                                },
-                                onImportDeviceContacts = { importDeviceContactsNow() },
                                 onSaveOwnPhoneNumber = { num ->
                                     repo.myOwnPhoneNumber = num
                                     ownPhoneNumberState.value = num

@@ -208,7 +208,7 @@ fun AudioSpeakerConnectScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        MalliSubScreenHeader("🔊 Conectar Bocina o Audífonos", fontBump, onBack, onHelp)
+        MalliSubScreenHeader("Bocina y Audífonos", fontBump, onBack, onHelp)
 
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),

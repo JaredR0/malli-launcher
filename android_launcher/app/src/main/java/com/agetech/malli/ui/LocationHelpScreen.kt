@@ -53,7 +53,7 @@ fun LocationHelpScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        MalliSubScreenHeader("📍 ¿Dónde estoy? y Regresar a Casa", fontBump, onBack, onHelp)
+        MalliSubScreenHeader("¿Dónde estoy?", fontBump, onBack, onHelp)
 
         Card(
             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
