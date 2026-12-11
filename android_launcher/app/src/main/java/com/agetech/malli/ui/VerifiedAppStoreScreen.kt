@@ -12,9 +12,9 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddToHomeScreen
 import androidx.compose.material.icons.rounded.Apps
-import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.RemoveCircleOutline
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -143,15 +143,25 @@ fun VerifiedAppStoreScreen(
                                 badgeFg = MalliColors.BadgeAppsFg,
                                 size = 44.dp
                             )
-                            Text(
-                                label,
-                                fontSize = (16f * fontBump).sp,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.onSurface,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                modifier = Modifier.weight(1f)
-                            )
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    label,
+                                    fontSize = (16f * fontBump).sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                                if (isPinned) {
+                                    Text(
+                                        "En tu pantalla",
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                        color = MalliColors.SafeInk,
+                                        maxLines = 1
+                                    )
+                                }
+                            }
                             Icon(
                                 Icons.Rounded.ChevronRight,
                                 contentDescription = null,
@@ -160,34 +170,36 @@ fun VerifiedAppStoreScreen(
                             )
                         }
 
-                        // Dos botones estrictamente uniformes: mismo ancho (weight 1f) y misma altura (44 dp)
+                        // Dos botones estrictamente uniformes: mismo ancho (weight 1f) y misma altura (46 dp)
+                        val btnFontSp = (12.5f * fontBump).coerceAtMost(14.5f).sp
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
                             if (isPinned) {
-                                Button(
+                                OutlinedButton(
                                     onClick = { onTogglePinToHome(pkg, label, false) },
-                                    colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
+                                    border = BorderStroke(1.2.dp, MalliColors.WarnBorder),
+                                    colors = ButtonDefaults.outlinedButtonColors(containerColor = MalliColors.WarnBg),
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp),
-                                    modifier = Modifier.weight(1f).height(44.dp)
+                                    contentPadding = PaddingValues(horizontal = 6.dp),
+                                    modifier = Modifier.weight(1f).height(46.dp)
                                 ) {
-                                    Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Rounded.RemoveCircleOutline, contentDescription = null, tint = MalliColors.WarnInk, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("En inicio", fontSize = (13.5f * fontBump).sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Quitar de página", fontSize = btnFontSp, fontWeight = FontWeight.Bold, color = MalliColors.WarnInk, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             } else {
                                 OutlinedButton(
                                     onClick = { onTogglePinToHome(pkg, label, true) },
                                     border = BorderStroke(1.2.dp, MalliColors.Navy),
                                     shape = RoundedCornerShape(10.dp),
-                                    contentPadding = PaddingValues(horizontal = 8.dp),
-                                    modifier = Modifier.weight(1f).height(44.dp)
+                                    contentPadding = PaddingValues(horizontal = 6.dp),
+                                    modifier = Modifier.weight(1f).height(46.dp)
                                 ) {
-                                    Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(17.dp))
+                                    Icon(Icons.Rounded.AddToHomeScreen, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(16.dp))
                                     Spacer(modifier = Modifier.width(4.dp))
-                                    Text("A inicio", fontSize = (13.5f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text("Agregar a página", fontSize = btnFontSp, fontWeight = FontWeight.Bold, color = MalliColors.Navy, maxLines = 1, overflow = TextOverflow.Ellipsis)
                                 }
                             }
                             OutlinedButton(
@@ -195,12 +207,12 @@ fun VerifiedAppStoreScreen(
                                 border = BorderStroke(1.2.dp, MalliColors.DangerBorder),
                                 colors = ButtonDefaults.outlinedButtonColors(containerColor = MalliColors.DangerBg),
                                 shape = RoundedCornerShape(10.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp),
-                                modifier = Modifier.weight(1f).height(44.dp)
+                                contentPadding = PaddingValues(horizontal = 6.dp),
+                                modifier = Modifier.weight(1f).height(46.dp)
                             ) {
-                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MalliColors.Crimson, modifier = Modifier.size(17.dp))
+                                Icon(Icons.Rounded.DeleteOutline, contentDescription = null, tint = MalliColors.Crimson, modifier = Modifier.size(16.dp))
                                 Spacer(modifier = Modifier.width(4.dp))
-                                Text("Desinstalar", fontSize = (13.5f * fontBump).sp, fontWeight = FontWeight.Bold, color = MalliColors.Crimson, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("Desinstalar", fontSize = btnFontSp, fontWeight = FontWeight.Bold, color = MalliColors.Crimson, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                         }
                     }

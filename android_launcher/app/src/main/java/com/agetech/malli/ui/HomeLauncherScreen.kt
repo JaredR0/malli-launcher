@@ -30,12 +30,22 @@ import com.agetech.malli.data.ClinicalRecord
 import com.agetech.malli.data.HabitLearner
 import com.agetech.malli.ui.theme.MalliColors
 
+private data class HomeTileSpec(
+    val label: String,
+    val fallbackIcon: ImageVector,
+    val badgeBg: Color,
+    val badgeFg: Color,
+    val candidatePackages: List<String> = emptyList(),
+    val fallbackCategory: String? = null,
+    val onClick: () -> Unit
+)
+
 /**
- * Pantalla Principal ESTÁTICA y 100% RESPONSIVA (CERO scroll):
- * - Inspirada en patrones de alta confianza (LazyWeb: Capital One, Amex, NYT Hub, me+).
- * - Sin barras de brillo/sonido/altavoz que quitan espacio.
- * - Todas las filas usan weight(1f) para ajustarse automáticamente a cualquier tamaño de pantalla.
- * - Botón limpio "Otra página" / "Página principal" sin exceso de texto.
+ * Pantalla Principal ESTÁTICA y 100% UNIFORME (CERO scroll):
+ * - TODAS las páginas tienen exactamente un MÁXIMO de 6 íconos en cuadrícula 3 filas x 2 columnas,
+ *   con exactamente el mismo tamaño de tarjeta e ícono (54 dp) en todas las páginas.
+ * - Las aplicaciones agregadas desde "Aplicaciones" se acomodan automáticamente de 6 en 6
+ *   creando nuevas páginas según sea necesario.
  */
 @Composable
 fun HomeLauncherScreen(
@@ -54,10 +64,190 @@ fun HomeLauncherScreen(
     onLaunchExternalPackage: (packageName: String, friendlyName: String) -> Unit,
     onNavigate: (String) -> Unit
 ) {
-    val extraPages = remember(pinnedApps) { pinnedApps.chunked(6) }
-    val totalPages = 2 + extraPages.size
+    val allTiles = remember(pinnedApps) {
+        buildList {
+            // Página 1 (6 íconos principales)
+            add(
+                HomeTileSpec(
+                    label = "Teléfono",
+                    fallbackIcon = Icons.Rounded.Call,
+                    badgeBg = Color(0xFF16A34A),
+                    badgeFg = Color.White,
+                    candidatePackages = listOf(
+                        "com.google.android.dialer",
+                        "com.samsung.android.dialer",
+                        "com.android.contacts",
+                        "com.miui.contacts"
+                    )
+                ) { onNavigate("calls") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "WhatsApp",
+                    fallbackIcon = Icons.Rounded.Chat,
+                    badgeBg = Color(0xFF25D366),
+                    badgeFg = Color.White,
+                    candidatePackages = listOf("com.whatsapp", "com.whatsapp.w4b")
+                ) { onNavigate("whatsapp_bridge") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Messenger",
+                    fallbackIcon = Icons.Rounded.Bolt,
+                    badgeBg = Color(0xFF0084FF),
+                    badgeFg = Color.White,
+                    candidatePackages = listOf("com.facebook.orca", "com.facebook.mlite")
+                ) { onNavigate("messenger_bridge") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Cámara",
+                    fallbackIcon = Icons.Rounded.PhotoCamera,
+                    badgeBg = MalliColors.BadgeCamBg,
+                    badgeFg = MalliColors.BadgeCamFg,
+                    candidatePackages = listOf(
+                        "com.android.camera",
+                        "com.sec.android.app.camera",
+                        "com.google.android.GoogleCamera"
+                    )
+                ) { onNavigate("camera") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Fotos",
+                    fallbackIcon = Icons.Rounded.PhotoLibrary,
+                    badgeBg = MalliColors.BadgePhotoBg,
+                    badgeFg = MalliColors.BadgePhotoFg,
+                    candidatePackages = listOf(
+                        "com.miui.gallery",
+                        "com.sec.android.gallery3d",
+                        "com.google.android.apps.photos"
+                    )
+                ) { onNavigate("photos") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "YouTube",
+                    fallbackIcon = Icons.Rounded.PlayArrow,
+                    badgeBg = Color(0xFFFF0000),
+                    badgeFg = Color.White,
+                    candidatePackages = listOf("com.google.android.youtube")
+                ) { onNavigate("music") }
+            )
+
+            // Página 2 (6 herramientas idénticas)
+            add(
+                HomeTileSpec(
+                    label = "¿Dónde estoy?",
+                    fallbackIcon = Icons.Rounded.LocationOn,
+                    badgeBg = MalliColors.BadgeLocBg,
+                    badgeFg = MalliColors.BadgeLocFg,
+                    candidatePackages = listOf("com.google.android.apps.maps")
+                ) { onNavigate("location") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Mi Doctor",
+                    fallbackIcon = Icons.Rounded.MedicalServices,
+                    badgeBg = MalliColors.BadgeDocBg,
+                    badgeFg = MalliColors.BadgeDocFg
+                ) { onNavigate("doctor") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Calendario",
+                    fallbackIcon = Icons.Rounded.CalendarMonth,
+                    badgeBg = MalliColors.BadgeCalBg,
+                    badgeFg = MalliColors.BadgeCalFg,
+                    candidatePackages = listOf(
+                        "com.google.android.calendar",
+                        "com.xiaomi.calendar",
+                        "com.samsung.android.calendar"
+                    )
+                ) { onNavigate("calendar") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Google",
+                    fallbackIcon = Icons.Rounded.Search,
+                    badgeBg = Color(0xFF4285F4),
+                    badgeFg = Color.White,
+                    candidatePackages = listOf(
+                        "com.google.android.googlequicksearchbox",
+                        "com.android.chrome"
+                    )
+                ) { onNavigate("google") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Contraseñas",
+                    fallbackIcon = Icons.Rounded.Lock,
+                    badgeBg = MalliColors.BadgePassBg,
+                    badgeFg = MalliColors.BadgePassFg
+                ) { onNavigate("passwords") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Bocina",
+                    fallbackIcon = Icons.Rounded.Headphones,
+                    badgeBg = MalliColors.BadgeSpkBg,
+                    badgeFg = MalliColors.BadgeSpkFg
+                ) { onNavigate("speaker") }
+            )
+
+            // Página 3+ (herramientas restantes + apps fijadas por el usuario, siempre máx. 6 por página)
+            add(
+                HomeTileSpec(
+                    label = "Lupa",
+                    fallbackIcon = Icons.Rounded.ZoomIn,
+                    badgeBg = MalliColors.BadgeMagBg,
+                    badgeFg = MalliColors.BadgeMagFg
+                ) { onNavigate("magnifier") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Aplicaciones",
+                    fallbackIcon = Icons.Rounded.GridView,
+                    badgeBg = MalliColors.BadgeAppsBg,
+                    badgeFg = MalliColors.BadgeAppsFg,
+                    candidatePackages = listOf("com.android.vending")
+                ) { onNavigate("appstore") }
+            )
+            add(
+                HomeTileSpec(
+                    label = "Mensajes",
+                    fallbackIcon = Icons.Rounded.Sms,
+                    badgeBg = MalliColors.BadgeSmsBg,
+                    badgeFg = MalliColors.BadgeSmsFg,
+                    candidatePackages = listOf(
+                        "com.google.android.apps.messaging",
+                        "com.android.mms",
+                        "com.samsung.android.messaging"
+                    ),
+                    fallbackCategory = Intent.CATEGORY_APP_MESSAGING
+                ) { onNavigate("sms_bridge") }
+            )
+
+            pinnedApps.forEach { (pkg, lbl) ->
+                add(
+                    HomeTileSpec(
+                        label = lbl,
+                        fallbackIcon = Icons.Rounded.Apps,
+                        badgeBg = MalliColors.BadgeAppsBg,
+                        badgeFg = MalliColors.BadgeAppsFg,
+                        candidatePackages = listOf(pkg)
+                    ) { onLaunchExternalPackage(pkg, lbl) }
+                )
+            }
+        }
+    }
+
+    // División estricta en páginas de MÁXIMO 6 íconos idénticos
+    val pages = remember(allTiles) { allTiles.chunked(6) }
+    val totalPages = pages.size.coerceAtLeast(1)
     var page by remember { mutableIntStateOf(1) }
     if (page > totalPages) page = totalPages
+    val currentPageTiles = pages.getOrNull(page - 1).orEmpty()
 
     Column(
         modifier = Modifier
@@ -92,10 +282,10 @@ fun HomeLauncherScreen(
                         onClick = { onReturnMissedCall(missedCaller) },
                         colors = ButtonDefaults.buttonColors(containerColor = MalliColors.Teal),
                         shape = RoundedCornerShape(10.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                        modifier = Modifier.heightIn(min = 36.dp)
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        modifier = Modifier.height(38.dp)
                     ) {
-                        Text("Llamar", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Text("Llamar", fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
                     }
                 }
             }
@@ -142,7 +332,7 @@ fun HomeLauncherScreen(
             }
         }
 
-        // Próxima medicina validada (solo si el médico cargó receta real)
+        // Próxima medicina validada (solo si el médico cargó receta real y en página 1)
         if (latestRecord != null && latestRecord.medications.isNotEmpty() && page == 1) {
             val med = latestRecord.medications.first()
             val intact = ClinicalRecord.verifyLocalSeal(latestRecord)
@@ -185,327 +375,75 @@ fun HomeLauncherScreen(
             }
         }
 
-        // Cuadrícula ESTÁTICA adaptable (weight(1f) en cada fila -> encaja 100% sin scroll)
-        if (page == 1) {
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        // Cuadrícula ESTÁTICA 100% IDÉNTICA EN TODAS LAS PÁGINAS (3 filas x 2 columnas = máx. 6 íconos)
+        Column(
+            modifier = Modifier.fillMaxWidth().weight(1f),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            for (rowIdx in 0 until 3) {
+                val leftTile = currentPageTiles.getOrNull(rowIdx * 2)
+                val rightTile = currentPageTiles.getOrNull(rowIdx * 2 + 1)
                 StaticTileRow(
                     modifier = Modifier.weight(1f),
                     left = {
-                        MalliAppTile(
-                            label = "Teléfono",
-                            fallbackIcon = Icons.Rounded.Call,
-                            badgeBg = Color(0xFF16A34A),
-                            badgeFg = Color.White,
-                            fontBump = fontBump,
-                            iconSize = 54.dp,
-                            candidatePackages = listOf(
-                                "com.google.android.dialer",
-                                "com.samsung.android.dialer",
-                                "com.android.contacts",
-                                "com.miui.contacts"
+                        if (leftTile != null) {
+                            MalliAppTile(
+                                label = leftTile.label,
+                                fallbackIcon = leftTile.fallbackIcon,
+                                badgeBg = leftTile.badgeBg,
+                                badgeFg = leftTile.badgeFg,
+                                fontBump = fontBump,
+                                iconSize = 54.dp,
+                                candidatePackages = leftTile.candidatePackages,
+                                fallbackCategory = leftTile.fallbackCategory,
+                                onClick = leftTile.onClick
                             )
-                        ) { onNavigate("calls") }
-                    },
-                    right = {
-                        MalliAppTile(
-                            label = "WhatsApp",
-                            fallbackIcon = Icons.Rounded.Chat,
-                            badgeBg = Color(0xFF25D366),
-                            badgeFg = Color.White,
-                            fontBump = fontBump,
-                            iconSize = 54.dp,
-                            candidatePackages = listOf("com.whatsapp", "com.whatsapp.w4b")
-                        ) { onNavigate("whatsapp_bridge") }
-                    }
-                )
-                StaticTileRow(
-                    modifier = Modifier.weight(1f),
-                    left = {
-                        MalliAppTile(
-                            label = "Messenger",
-                            fallbackIcon = Icons.Rounded.Bolt,
-                            badgeBg = Color(0xFF0084FF),
-                            badgeFg = Color.White,
-                            fontBump = fontBump,
-                            iconSize = 54.dp,
-                            candidatePackages = listOf("com.facebook.orca", "com.facebook.mlite")
-                        ) { onNavigate("messenger_bridge") }
-                    },
-                    right = {
-                        MalliAppTile(
-                            label = "Cámara",
-                            fallbackIcon = Icons.Rounded.PhotoCamera,
-                            badgeBg = MalliColors.BadgeCamBg,
-                            badgeFg = MalliColors.BadgeCamFg,
-                            fontBump = fontBump,
-                            iconSize = 54.dp,
-                            candidatePackages = listOf(
-                                "com.android.camera",
-                                "com.sec.android.app.camera",
-                                "com.google.android.GoogleCamera"
-                            )
-                        ) { onNavigate("camera") }
-                    }
-                )
-                StaticTileRow(
-                    modifier = Modifier.weight(1f),
-                    left = {
-                        MalliAppTile(
-                            label = "Fotos",
-                            fallbackIcon = Icons.Rounded.PhotoLibrary,
-                            badgeBg = MalliColors.BadgePhotoBg,
-                            badgeFg = MalliColors.BadgePhotoFg,
-                            fontBump = fontBump,
-                            iconSize = 54.dp,
-                            candidatePackages = listOf(
-                                "com.miui.gallery",
-                                "com.sec.android.gallery3d",
-                                "com.google.android.apps.photos"
-                            )
-                        ) { onNavigate("photos") }
-                    },
-                    right = {
-                        MalliAppTile(
-                            label = "YouTube",
-                            fallbackIcon = Icons.Rounded.PlayArrow,
-                            badgeBg = Color(0xFFFF0000),
-                            badgeFg = Color.White,
-                            fontBump = fontBump,
-                            iconSize = 54.dp,
-                            candidatePackages = listOf("com.google.android.youtube")
-                        ) { onNavigate("music") }
-                    }
-                )
-            }
-        } else if (page == 2) {
-            // Página 2 ESTÁTICA: tarjeta compacta de ubicación + 4 filas de 2 herramientas (0 scroll)
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Card(
-                    onClick = { onNavigate("location") },
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    border = BorderStroke(1.dp, MalliColors.Border),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 2.dp),
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth().height(58.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        RealAppIconBadge(
-                            candidatePackages = listOf("com.google.android.apps.maps"),
-                            fallbackIcon = Icons.Rounded.LocationOn,
-                            badgeBg = MalliColors.BadgeLocBg,
-                            badgeFg = MalliColors.BadgeLocFg,
-                            size = 38.dp
-                        )
-                        Text(
-                            "¿Dónde estoy?",
-                            fontSize = (16f * fontBump).sp,
-                            fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f)
-                        )
-                        Icon(
-                            Icons.Rounded.ChevronRight,
-                            contentDescription = null,
-                            tint = MalliColors.InkMuted,
-                            modifier = Modifier.size(22.dp)
-                        )
-                    }
-                }
-
-                StaticTileRow(
-                    modifier = Modifier.weight(1f),
-                    left = {
-                        MalliAppTile(
-                            label = "Mi Doctor",
-                            fallbackIcon = Icons.Rounded.MedicalServices,
-                            badgeBg = MalliColors.BadgeDocBg,
-                            badgeFg = MalliColors.BadgeDocFg,
-                            fontBump = fontBump,
-                            iconSize = 42.dp
-                        ) { onNavigate("doctor") }
-                    },
-                    right = {
-                        MalliAppTile(
-                            label = "Calendario",
-                            fallbackIcon = Icons.Rounded.CalendarMonth,
-                            badgeBg = MalliColors.BadgeCalBg,
-                            badgeFg = MalliColors.BadgeCalFg,
-                            fontBump = fontBump,
-                            iconSize = 42.dp,
-                            candidatePackages = listOf(
-                                "com.google.android.calendar",
-                                "com.xiaomi.calendar",
-                                "com.samsung.android.calendar"
-                            )
-                        ) { onNavigate("calendar") }
-                    }
-                )
-                StaticTileRow(
-                    modifier = Modifier.weight(1f),
-                    left = {
-                        MalliAppTile(
-                            label = "Google",
-                            fallbackIcon = Icons.Rounded.Search,
-                            badgeBg = Color(0xFF4285F4),
-                            badgeFg = Color.White,
-                            fontBump = fontBump,
-                            iconSize = 42.dp,
-                            candidatePackages = listOf(
-                                "com.google.android.googlequicksearchbox",
-                                "com.android.chrome"
-                            )
-                        ) { onNavigate("google") }
-                    },
-                    right = {
-                        MalliAppTile(
-                            label = "Contraseñas",
-                            fallbackIcon = Icons.Rounded.Lock,
-                            badgeBg = MalliColors.BadgePassBg,
-                            badgeFg = MalliColors.BadgePassFg,
-                            fontBump = fontBump,
-                            iconSize = 42.dp
-                        ) { onNavigate("passwords") }
-                    }
-                )
-                StaticTileRow(
-                    modifier = Modifier.weight(1f),
-                    left = {
-                        MalliAppTile(
-                            label = "Bocina",
-                            fallbackIcon = Icons.Rounded.Headphones,
-                            badgeBg = MalliColors.BadgeSpkBg,
-                            badgeFg = MalliColors.BadgeSpkFg,
-                            fontBump = fontBump,
-                            iconSize = 42.dp
-                        ) { onNavigate("speaker") }
-                    },
-                    right = {
-                        MalliAppTile(
-                            label = "Lupa",
-                            fallbackIcon = Icons.Rounded.ZoomIn,
-                            badgeBg = MalliColors.BadgeMagBg,
-                            badgeFg = MalliColors.BadgeMagFg,
-                            fontBump = fontBump,
-                            iconSize = 42.dp
-                        ) { onNavigate("magnifier") }
-                    }
-                )
-                StaticTileRow(
-                    modifier = Modifier.weight(1f),
-                    left = {
-                        MalliAppTile(
-                            label = "Aplicaciones",
-                            fallbackIcon = Icons.Rounded.GridView,
-                            badgeBg = MalliColors.BadgeAppsBg,
-                            badgeFg = MalliColors.BadgeAppsFg,
-                            fontBump = fontBump,
-                            iconSize = 42.dp,
-                            candidatePackages = listOf("com.android.vending")
-                        ) { onNavigate("appstore") }
-                    },
-                    right = {
-                        MalliAppTile(
-                            label = "Mensajes",
-                            fallbackIcon = Icons.Rounded.Sms,
-                            badgeBg = MalliColors.BadgeSmsBg,
-                            badgeFg = MalliColors.BadgeSmsFg,
-                            fontBump = fontBump,
-                            iconSize = 42.dp,
-                            candidatePackages = listOf(
-                                "com.google.android.apps.messaging",
-                                "com.android.mms",
-                                "com.samsung.android.messaging"
-                            ),
-                            fallbackCategory = Intent.CATEGORY_APP_MESSAGING
-                        ) { onNavigate("sms_bridge") }
-                    }
-                )
-            }
-        } else {
-            // Páginas 3, 4, ... creadas automáticamente con las apps agregadas desde "Aplicaciones"
-            // Siempre 3 filas x 2 columnas con espacios reservados para mantener idéntico tamaño en todos los botones
-            val pageApps = extraPages.getOrNull(page - 3).orEmpty()
-            Column(
-                modifier = Modifier.fillMaxWidth().weight(1f),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                for (rowIdx in 0 until 3) {
-                    val leftApp = pageApps.getOrNull(rowIdx * 2)
-                    val rightApp = pageApps.getOrNull(rowIdx * 2 + 1)
-                    StaticTileRow(
-                        modifier = Modifier.weight(1f),
-                        left = {
-                            if (leftApp != null) {
-                                MalliAppTile(
-                                    label = leftApp.second,
-                                    fallbackIcon = Icons.Rounded.Apps,
-                                    badgeBg = MalliColors.BadgeAppsBg,
-                                    badgeFg = MalliColors.BadgeAppsFg,
-                                    fontBump = fontBump,
-                                    iconSize = 54.dp,
-                                    candidatePackages = listOf(leftApp.first)
-                                ) { onLaunchExternalPackage(leftApp.first, leftApp.second) }
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
-                            }
-                        },
-                        right = {
-                            if (rightApp != null) {
-                                MalliAppTile(
-                                    label = rightApp.second,
-                                    fallbackIcon = Icons.Rounded.Apps,
-                                    badgeBg = MalliColors.BadgeAppsBg,
-                                    badgeFg = MalliColors.BadgeAppsFg,
-                                    fontBump = fontBump,
-                                    iconSize = 54.dp,
-                                    candidatePackages = listOf(rightApp.first)
-                                ) { onLaunchExternalPackage(rightApp.first, rightApp.second) }
-                            } else {
-                                Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
-                            }
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
                         }
-                    )
-                }
+                    },
+                    right = {
+                        if (rightTile != null) {
+                            MalliAppTile(
+                                label = rightTile.label,
+                                fallbackIcon = rightTile.fallbackIcon,
+                                badgeBg = rightTile.badgeBg,
+                                badgeFg = rightTile.badgeFg,
+                                fontBump = fontBump,
+                                iconSize = 54.dp,
+                                candidatePackages = rightTile.candidatePackages,
+                                fallbackCategory = rightTile.fallbackCategory,
+                                onClick = rightTile.onClick
+                            )
+                        } else {
+                            Spacer(modifier = Modifier.weight(1f).fillMaxHeight())
+                        }
+                    }
+                )
             }
         }
 
-        // Navegación inferior de páginas con botones estrictamente uniformes
-        if (totalPages == 2) {
+        // Navegación inferior de páginas con botones estrictamente iguales (48 dp, weight 1f)
+        if (totalPages == 1) {
+            Spacer(modifier = Modifier.height(0.dp))
+        } else if (page == 1) {
             FilledTonalButton(
-                onClick = { page = if (page == 1) 2 else 1 },
+                onClick = { page = 2 },
                 colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF1F8)),
                 shape = RoundedCornerShape(14.dp),
                 contentPadding = PaddingValues(horizontal = 16.dp),
                 modifier = Modifier.fillMaxWidth().height(48.dp)
             ) {
-                if (page == 2) {
-                    Icon(Icons.Rounded.ArrowBack, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(19.dp))
-                    Spacer(modifier = Modifier.width(6.dp))
-                }
                 Text(
-                    text = if (page == 1) "Otra página" else "Página principal",
+                    text = "Otra página",
                     fontSize = (15.5f * fontBump).sp,
                     fontWeight = FontWeight.Bold,
                     color = MalliColors.Navy,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (page == 1) {
-                    Spacer(modifier = Modifier.width(6.dp))
-                    Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(19.dp))
-                }
+                Spacer(modifier = Modifier.width(6.dp))
+                Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(19.dp))
             }
         } else {
             Row(
@@ -513,7 +451,7 @@ fun HomeLauncherScreen(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 FilledTonalButton(
-                    onClick = { page = if (page > 1) page - 1 else totalPages },
+                    onClick = { page = (page - 1).coerceAtLeast(1) },
                     colors = ButtonDefaults.filledTonalButtonColors(containerColor = Color(0xFFEAF1F8)),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp),
@@ -522,7 +460,7 @@ fun HomeLauncherScreen(
                     Icon(Icons.Rounded.ArrowBack, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(4.dp))
                     Text(
-                        text = if (page == 1) "Última" else "Anterior",
+                        text = if (page == 2) "Inicio" else "Anterior",
                         fontSize = (14.5f * fontBump).sp,
                         fontWeight = FontWeight.Bold,
                         color = MalliColors.Navy,
@@ -538,7 +476,7 @@ fun HomeLauncherScreen(
                     modifier = Modifier.weight(1f).height(48.dp)
                 ) {
                     Text(
-                        text = if (page == totalPages) "Inicio" else "Otra página",
+                        text = if (page < totalPages) "Otra página" else "Inicio",
                         fontSize = (14.5f * fontBump).sp,
                         fontWeight = FontWeight.Bold,
                         color = MalliColors.Navy,
@@ -546,7 +484,12 @@ fun HomeLauncherScreen(
                         overflow = TextOverflow.Ellipsis
                     )
                     Spacer(modifier = Modifier.width(4.dp))
-                    Icon(Icons.Rounded.ArrowForward, contentDescription = null, tint = MalliColors.Navy, modifier = Modifier.size(18.dp))
+                    Icon(
+                        if (page < totalPages) Icons.Rounded.ArrowForward else Icons.Rounded.Home,
+                        contentDescription = null,
+                        tint = MalliColors.Navy,
+                        modifier = Modifier.size(18.dp)
+                    )
                 }
             }
         }
@@ -575,7 +518,7 @@ private fun RowScope.MalliAppTile(
     badgeBg: Color,
     badgeFg: Color,
     fontBump: Float,
-    iconSize: Dp = 50.dp,
+    iconSize: Dp = 54.dp,
     candidatePackages: List<String> = emptyList(),
     fallbackCategory: String? = null,
     onClick: () -> Unit
@@ -622,7 +565,7 @@ private fun RowScope.MalliAppTile(
 
 /**
  * Carga y dibuja el ícono oficial real instalado en el teléfono (WhatsApp, Messenger, YouTube, Google, etc.)
- * con respaldo nítido vectorial de alta confianza para módulos nativos de MALLI.
+ * con respaldo nítido vectorial de alta confianza y caché en memoria para ahorrar batería.
  */
 @Composable
 internal fun RealAppIconBadge(
